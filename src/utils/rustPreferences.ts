@@ -29,6 +29,7 @@ export const RUST_PRO_LEAGUES: RustLeagueOption[] = [
   { id: '113', name: 'Brasileirão Série A', shortName: 'Brasileirão' },
   { id: '102', name: 'CONMEBOL Libertadores', shortName: 'Libertadores' },
   { id: '389', name: 'CONMEBOL Sudamericana', shortName: 'Sudamericana' },
+  { id: '649', name: 'Saudi Pro League', shortName: 'Saudi League' },
 ];
 
 export const ALL_RUST_LEAGUE_IDS = RUST_PRO_LEAGUES.map((l) => l.id);
@@ -51,6 +52,7 @@ export const RUST_TIMEZONE_OPTIONS: Array<{ value: string; label: string }> = [
 ];
 
 export const RUST_PREFS_STORAGE_KEY = 'streamvault_rust_prefs_v1';
+const RUST_SAUDI_MIGRATION_KEY = 'streamvault_rust_saudi_v1';
 
 export const DEFAULT_RUST_PREFERENCES: RustPreferences = {
   timeFormat: 'auto',
@@ -63,14 +65,26 @@ export const DEFAULT_RUST_PREFERENCES: RustPreferences = {
 export function loadRustPreferences(): RustPreferences {
   try {
     const raw = window.localStorage.getItem(RUST_PREFS_STORAGE_KEY);
-    if (!raw) return DEFAULT_RUST_PREFERENCES;
+    if (!raw) {
+      window.localStorage.setItem(RUST_SAUDI_MIGRATION_KEY, '1');
+      return DEFAULT_RUST_PREFERENCES;
+    }
     const parsed = JSON.parse(raw) as Partial<RustPreferences>;
     const validIds = new Set(ALL_RUST_LEAGUE_IDS);
-    const selectedLeagueIds = Array.isArray(parsed.selectedLeagueIds)
+    let selectedLeagueIds = Array.isArray(parsed.selectedLeagueIds)
       ? parsed.selectedLeagueIds.filter((id): id is string => typeof id === 'string' && validIds.has(id))
       : ALL_RUST_LEAGUE_IDS;
 
-    return {
+    let migratedSaudi = false;
+    if (!window.localStorage.getItem(RUST_SAUDI_MIGRATION_KEY)) {
+      if (!selectedLeagueIds.includes('649')) {
+        selectedLeagueIds = [...selectedLeagueIds, '649'];
+        migratedSaudi = true;
+      }
+      window.localStorage.setItem(RUST_SAUDI_MIGRATION_KEY, '1');
+    }
+
+    const result: RustPreferences = {
       timeFormat:
         parsed.timeFormat === '12h' || parsed.timeFormat === '24h' || parsed.timeFormat === 'auto'
           ? parsed.timeFormat
@@ -93,6 +107,10 @@ export function loadRustPreferences(): RustPreferences {
           : '15',
       selectedLeagueIds,
     };
+    if (migratedSaudi) {
+      saveRustPreferences(result);
+    }
+    return result;
   } catch {
     return DEFAULT_RUST_PREFERENCES;
   }
@@ -207,6 +225,7 @@ export function matchBelongsToLeagueIds(match: SportsMatchItem, selectedIds: Set
   if (selectedIds.has('113') && comp.includes('brasileir')) return true;
   if (selectedIds.has('102') && comp.includes('libertadores')) return true;
   if (selectedIds.has('389') && comp.includes('sudamericana')) return true;
+  if (selectedIds.has('649') && (match.competitionId === '6164' || comp.includes('saudi'))) return true;
   return false;
 }
 
@@ -227,5 +246,6 @@ export function leagueMatchesSelectedIds(
   if (selectedIds.has('113') && n.includes('brasileir')) return true;
   if (selectedIds.has('102') && n.includes('libertadores')) return true;
   if (selectedIds.has('389') && n.includes('sudamericana')) return true;
+  if (selectedIds.has('649') && n.includes('saudi')) return true;
   return false;
 }

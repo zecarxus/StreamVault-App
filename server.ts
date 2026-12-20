@@ -1873,8 +1873,12 @@ export function createApiApp(): express.Express {
     'animation',
   ]);
 
-  const RUST_STANDINGS_IDS = [7, 11, 17, 25, 35, 572, 104, 113, 102, 389];
-  const RUST_ALLOWED_COMP_SET = new Set(RUST_STANDINGS_IDS.map((id) => String(id)));
+  const RUST_STANDINGS_IDS = [7, 11, 17, 25, 35, 572, 104, 113, 102, 389, 649];
+  const RUST_EXTRA_ALLOWED_COMP_IDS = ['6164']; // Saudi Super Cup (featured/live alongside Saudi Pro League)
+  const RUST_ALLOWED_COMP_SET = new Set([
+    ...RUST_STANDINGS_IDS.map((id) => String(id)),
+    ...RUST_EXTRA_ALLOWED_COMP_IDS,
+  ]);
   const RUST_COMPETITION_IDS = RUST_STANDINGS_IDS.join(',');
   const RUST_LEAGUE_NAMES: Record<string, string> = {
     '7': 'Premier League',
@@ -1887,6 +1891,8 @@ export function createApiApp(): express.Express {
     '113': 'Brasileirão Série A',
     '102': 'CONMEBOL Libertadores',
     '389': 'CONMEBOL Sudamericana',
+    '649': 'Saudi Pro League',
+    '6164': 'Saudi Super Cup',
   };
 
   const isAllowedRustCompName = (name: string): boolean => {
@@ -1907,7 +1913,8 @@ export function createApiApp(): express.Express {
       n.includes('brasileir') ||
       n.includes('conmebol') ||
       n.includes('libertadores') ||
-      n.includes('sudamericana')
+      n.includes('sudamericana') ||
+      n.includes('saudi')
     );
   };
 
@@ -2040,6 +2047,25 @@ export function createApiApp(): express.Express {
     return tokens.length > 0 ? tokens : normalized.split(' ').filter((tok) => tok.length >= 2);
   };
 
+  const doTeamsMatch = (a: string, b: string): boolean => {
+    const normA = normalizeTeamText(a);
+    const normB = normalizeTeamText(b);
+    if (!normA || !normB) return false;
+    if (normA === normB) return true;
+    const tokensA = extractDistinctTeamTokens(a);
+    const tokensB = extractDistinctTeamTokens(b);
+    if (!tokensA.length || !tokensB.length) return false;
+    // Drop tokens that are solely a city word shared across different clubs when another club-specific token exists
+    const stripGenericCity = (tokens: string[]) => {
+      const generic = new Set(['riyadh', 'jeddah', 'madrid', 'london', 'milan', 'manchester', 'barcelona', 'rome', 'paris', 'lisbon', 'berlin', 'munich', 'seville']);
+      const specific = tokens.filter((t) => !generic.has(t));
+      return specific.length > 0 ? specific : tokens;
+    };
+    const coreA = stripGenericCity(tokensA);
+    const coreB = stripGenericCity(tokensB);
+    return coreA.some((tok) => coreB.includes(tok));
+  };
+
   const doesStreamMatchTeams = (
     streamTitle: string,
     homeTeam: string,
@@ -2054,13 +2080,26 @@ export function createApiApp(): express.Express {
       return true;
     }
 
+    // If title has an explicit "vs" separator, match each side separately so shared tokens can't satisfy both teams.
+    const vsParts = normTitle.split(/\s+(?:vs|v)\s+/);
+    if (vsParts.length === 2) {
+      const [left, right] = vsParts;
+      return (
+        (doTeamsMatch(left, homeTeam) && doTeamsMatch(right, awayTeam)) ||
+        (doTeamsMatch(left, awayTeam) && doTeamsMatch(right, homeTeam))
+      );
+    }
+
     const homeTokens = extractDistinctTeamTokens(homeTeam);
     const awayTokens = extractDistinctTeamTokens(awayTeam);
     if (!homeTokens.length || !awayTokens.length) return false;
 
-    const homeHit = homeTokens.some((tok) => normTitle.includes(tok));
-    const awayHit = awayTokens.some((tok) => normTitle.includes(tok));
-    return homeHit && awayHit;
+    const matchedHome = homeTokens.filter((tok) => normTitle.includes(tok));
+    const matchedAway = awayTokens.filter((tok) => normTitle.includes(tok));
+    if (!matchedHome.length || !matchedAway.length) return false;
+
+    // Require at least one distinct matching token pair (prevents a single word like "riyadh" from matching both sides)
+    return matchedHome.some((h) => matchedAway.some((a) => h !== a));
   };
 
   const fetchRustLiveStreams = async (force = false): Promise<RustLiveCachePayload> => {
@@ -2210,11 +2249,8 @@ export function createApiApp(): express.Express {
     const featuredIds = new Set<string>();
 
     const samePairMatches = (aHome: string, aAway: string, bHome: string, bAway: string): boolean =>
-      doesStreamMatchTeams(`${aHome} vs ${aAway}`, bHome, bAway) ||
-      (normalizeTeamText(aHome) === normalizeTeamText(bHome) &&
-        normalizeTeamText(aAway) === normalizeTeamText(bAway)) ||
-      (normalizeTeamText(aHome) === normalizeTeamText(bAway) &&
-        normalizeTeamText(aAway) === normalizeTeamText(bHome));
+      (doTeamsMatch(aHome, bHome) && doTeamsMatch(aAway, bAway)) ||
+      (doTeamsMatch(aHome, bAway) && doTeamsMatch(aAway, bHome));
 
     const addFeaturedCard = (card: {
       rawId: string;
@@ -2288,10 +2324,11 @@ export function createApiApp(): express.Express {
         const awayTeam = typeof rec.away === 'string' ? rec.away.trim() : '';
         const compId = String(rec['comp-id'] || '').trim();
         const compVer = rec['comp-ver'] ? String(rec['comp-ver']) : undefined;
+        const rawCompName = typeof rec['comp-name'] === 'string' ? rec['comp-name'].trim() : '';
         const competition =
-          (typeof rec['comp-name'] === 'string' && rec['comp-name'].trim()) ||
-          (compId && RUST_LEAGUE_NAMES[compId]) ||
-          '';
+          compId === '6164'
+            ? RUST_LEAGUE_NAMES['6164']
+            : rawCompName || (compId && RUST_LEAGUE_NAMES[compId]) || '';
         const homeLogo =
           resolveHttpUrl(typeof rec['home-logo'] === 'string' ? rec['home-logo'] : undefined, baseUrl) ||
           build365CompetitorLogo(

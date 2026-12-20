@@ -157,6 +157,7 @@ const RUST_LEAGUE_CHIPS: Array<{ id: string; label: string; filter: ActiveCatalo
   { id: 'mls', label: 'MLS', filter: { category: 'all', tag: 'mls', label: 'MLS' } },
   { id: 'brasileirao', label: 'Brasileirão', filter: { category: 'all', tag: 'brasileir', label: 'Brasileirão Série A' } },
   { id: 'conmebol', label: 'CONMEBOL', filter: { category: 'all', tag: 'conmebol', label: 'CONMEBOL' } },
+  { id: 'saudi-pro-league', label: 'Saudi League', filter: { category: 'all', tag: 'saudi', label: 'Saudi Pro League' } },
 ];
 
 const QUICK_PLATFORMS: Array<{
