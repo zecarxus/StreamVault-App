@@ -1,0 +1,1855 @@
+import { getRedirectResult, onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from 'firebase/firestore';
+import {
+  ArrowRight,
+  CircleHelp,
+  ClipboardPaste,
+  Compass,
+  Heart,
+  History,
+  Link2,
+  Loader2,
+  MessageSquare,
+  Settings,
+  Tv,
+  UserCircle2,
+  X,
+} from 'lucide-react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AuthModal } from './components/AuthModal';
+import { BrandLogo } from './components/BrandLogo';
+import { BrowseSection } from './components/BrowseSection';
+import { CastModal } from './components/CastModal';
+import { FriendsSection } from './components/FriendsSection';
+import { HistorySection } from './components/HistorySection';
+import { MediaGallery } from './components/MediaGallery';
+import {
+  NotificationBell,
+  NotificationToasts,
+  getBrowserNotificationPermission,
+  requestAppNotificationPermission,
+  showBrowserNotification,
+  syncAppNotificationPermission,
+  type BrowserNotifPermission,
+} from './components/NotificationCenter';
+import {
+  OfflineIndicator,
+  PWAInstallButton,
+  PWAInstallGuideModal,
+} from './components/PWAInstallButton';
+import { SettingsModal } from './components/SettingsModal';
+import { SupportModal } from './components/SupportModal';
+import { UserAvatar } from './components/UserAvatar';
+import { VideoTheater } from './components/VideoTheater';
+import { WatchReceiver } from './components/WatchReceiver';
+import {
+  BLUEPRINT_LIMITS,
+  OperationType,
+  auth,
+  db,
+  handleFirestoreError,
+  urlToItemId,
+} from './firebase';
+import type {
+  AppSection,
+  CatalogResponse,
+  CatalogSourceId,
+  ExtractedVideo,
+  FavoriteTeam,
+  FriendshipItem,
+  HistoryEntry,
+  InspectResult,
+  MediaFilter,
+  NotificationItem,
+  SportsMatchItem,
+  UserProfile,
+} from './types';
+import {
+  APP_THEMES,
+  BANNER_ARTWORKS,
+  applyThemeToDocument,
+  loadSavedSettings,
+  saveSettings,
+  type AppSettings,
+} from './utils/themes';
+import {
+  loadRustPreferences,
+  saveRustPreferences,
+  type RustPreferences,
+} from './utils/rustPreferences';
+import { safeFetchJson } from './utils/safeFetchJson';
+import {
+  addNativeNotificationTapListener,
+  hasNativeStreamRelay,
+  scheduleNativeNotification,
+} from './utils/nativeBridge';
+
+const HISTORY_STORAGE_KEY = 'streamvault_link_history_v1';
+const FAV_TEAMS_STORAGE_KEY = 'streamvault_favorite_teams_v1';
+const NOTIFIED_MATCHES_STORAGE_KEY = 'streamvault_notified_matches_v1';
+
+function loadFavoriteTeams(): FavoriteTeam[] {
+  try {
+    const raw = window.localStorage.getItem(FAV_TEAMS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((t) => t && typeof t.name === 'string' && t.name.trim())
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFavoriteTeams(teams: FavoriteTeam[]): void {
+  try {
+    window.localStorage.setItem(FAV_TEAMS_STORAGE_KEY, JSON.stringify(teams.slice(0, 30)));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function loadNotifiedMatchKeys(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(NOTIFIED_MATCHES_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.filter((x) => typeof x === 'string')) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveNotifiedMatchKeys(keys: Set<string>): void {
+  try {
+    window.localStorage.setItem(
+      NOTIFIED_MATCHES_STORAGE_KEY,
+      JSON.stringify(Array.from(keys).slice(-120)),
+    );
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+const SAMPLE_LINKS = [
+  {
+    label: 'HLS Multi-Quality Stream',
+    url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+  },
+  {
+    label: 'Blender Open Movie (MP4)',
+    url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+  },
+  {
+    label: 'Sintel Movie Page',
+    url: 'https://archive.org/details/Sintel',
+  },
+] as const;
+
+function loadHistory(): HistoryEntry[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(entries: HistoryEntry[]): void {
+  try {
+    window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(entries.slice(0, 40)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function App() {
+  const [watchParams, setWatchParams] = useState<{
+    streamUrl: string;
+    title: string;
+    useRelay: boolean;
+    format?: ExtractedVideo['format'];
+    ref?: string;
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const watch = params.get('watch');
+    if (!watch) return null;
+    const fmt = params.get('fmt') as ExtractedVideo['format'] | null;
+    const ref = params.get('ref') || undefined;
+    return {
+      streamUrl: watch,
+      title: params.get('title') || 'Ad-Free Stream',
+      useRelay: params.get('relay') !== '0',
+      format: fmt || undefined,
+      ref,
+    };
+  });
+
+  const [section, setSection] = useState<AppSection>('browse');
+  const [settings, setSettings] = useState<AppSettings>(() => loadSavedSettings());
+
+  // Auth & profile state
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [needsUsernameSetup, setNeedsUsernameSetup] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authRedirectError, setAuthRedirectError] = useState<string | null>(null);
+
+  // Extractor state
+  const [urlInput, setUrlInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [result, setResult] = useState<InspectResult | null>(null);
+  const [activeVideo, setActiveVideo] = useState<ExtractedVideo | null>(null);
+  const [filter, setFilter] = useState<MediaFilter>('all');
+
+  // Watch history state
+  const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
+
+  // Modals & Live links state
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [castModalOpen, setCastModalOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [asyncBoundaryError, setAsyncBoundaryError] = useState<Error | null>(null);
+  const [liveLinkInput, setLiveLinkInput] = useState('');
+  const [liveResult, setLiveResult] = useState<InspectResult | null>(null);
+  const [liveVideo, setLiveVideo] = useState<ExtractedVideo | null>(null);
+  const [liveLinkError, setLiveLinkError] = useState<string | null>(null);
+  const [liveLinkLoading, setLiveLinkLoading] = useState(false);
+  const [castTargetVideo, setCastTargetVideo] = useState<ExtractedVideo | null>(null);
+  const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
+
+  // Cross-section navigation helpers
+  const [browsePlayRequest, setBrowsePlayRequest] = useState<{
+    url: string;
+    title?: string;
+    source?: CatalogSourceId;
+    posterUrl?: string;
+    nonce: number;
+  } | null>(null);
+  const [pendingShareMovie, setPendingShareMovie] = useState<{
+    title: string;
+    url: string;
+  } | null>(null);
+  const [externalRustMatchRequest, setExternalRustMatchRequest] = useState<{
+    match: SportsMatchItem;
+    nonce: number;
+  } | null>(null);
+  const [pendingFriendshipId, setPendingFriendshipId] = useState<string | null>(null);
+  const activeChatFriendshipIdRef = useRef<string | null>(null);
+  const sectionRef = useRef<AppSection>(section);
+
+  useEffect(() => {
+    sectionRef.current = section;
+  }, [section]);
+
+  // Favorite Teams, Rust Preferences & Notifications state
+  const [favoriteTeams, setFavoriteTeams] = useState<FavoriteTeam[]>(() => loadFavoriteTeams());
+  const [rustPreferences, setRustPreferences] = useState<RustPreferences>(() =>
+    loadRustPreferences(),
+  );
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [toasts, setToasts] = useState<NotificationItem[]>([]);
+  const [browserPermission, setBrowserPermission] = useState<BrowserNotifPermission>(() =>
+    getBrowserNotificationPermission(),
+  );
+  const [acceptedFriendships, setAcceptedFriendships] = useState<FriendshipItem[]>([]);
+  const seenMessageIdsRef = useRef<Set<string>>(new Set());
+  const initializedChatIdsRef = useRef<Set<string>>(new Set());
+  const notifiedMatchKeysRef = useRef<Set<string>>(loadNotifiedMatchKeys());
+
+  const pushNotification = useCallback((item: Omit<NotificationItem, 'read'>) => {
+    const fullItem: NotificationItem = { ...item, read: false };
+    setNotifications((prev) => {
+      if (prev.some((n) => n.id === fullItem.id)) return prev;
+      return [fullItem, ...prev].slice(0, 40);
+    });
+    setToasts((prev) => {
+      if (prev.some((t) => t.id === fullItem.id)) return prev;
+      return [fullItem, ...prev].slice(0, 3);
+    });
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== fullItem.id));
+    }, 7500);
+  }, []);
+
+  const handleRequestBrowserPermission = useCallback(() => {
+    void requestAppNotificationPermission()
+      .then((perm) => setBrowserPermission(perm))
+      .catch(() => setBrowserPermission(getBrowserNotificationPermission()));
+  }, []);
+
+  // Keep native Android notification permission state synced & wire tap deep-linking
+  useEffect(() => {
+    if (!hasNativeStreamRelay()) return;
+    let active = true;
+    void syncAppNotificationPermission().then((perm) => {
+      if (active) setBrowserPermission(perm);
+    });
+    let cleanup: (() => void) | null = null;
+    void addNativeNotificationTapListener((payload) => {
+      if (!active) return;
+      if (payload.kind === 'message') {
+        if (payload.friendshipId) {
+          setPendingFriendshipId(payload.friendshipId);
+        }
+        setSection('friends');
+      } else if (payload.matchId && payload.homeTeam && payload.awayTeam) {
+        setSection('browse');
+        setExternalRustMatchRequest({
+          match: {
+            id: payload.matchId,
+            homeTeam: payload.homeTeam,
+            awayTeam: payload.awayTeam,
+            competition: payload.competition || 'Football',
+            sport: 'Football',
+            status: payload.kind === 'match-live' ? 'live' : 'upcoming',
+            statusText: payload.kind === 'match-live' ? 'LIVE' : 'Upcoming',
+            startTime: payload.startTime || new Date().toISOString(),
+            isFeatured: false,
+          },
+          nonce: Date.now(),
+        });
+      }
+    }).then((unsub) => {
+      if (active) {
+        cleanup = unsub;
+      } else {
+        unsub?.();
+      }
+    });
+    return () => {
+      active = false;
+      cleanup?.();
+    };
+  }, []);
+
+  const handleToggleFavoriteTeam = useCallback((team: FavoriteTeam) => {
+    setFavoriteTeams((prev) => {
+      const exists = prev.some((t) => t.name.toLowerCase() === team.name.toLowerCase());
+      const next = exists
+        ? prev.filter((t) => t.name.toLowerCase() !== team.name.toLowerCase())
+        : [team, ...prev].slice(0, 30);
+      saveFavoriteTeams(next);
+      return next;
+    });
+  }, []);
+
+  const handleUpdateRustPreferences = useCallback((next: RustPreferences) => {
+    setRustPreferences(next);
+    saveRustPreferences(next);
+  }, []);
+
+  const handleOpenNotification = useCallback((item: NotificationItem) => {
+    setNotifications((prev) => prev.map((n) => (n.id === item.id ? { ...n, read: true } : n)));
+    setToasts((prev) => prev.filter((t) => t.id !== item.id));
+    if (item.kind === 'message') {
+      if (item.friendshipId) {
+        setPendingFriendshipId(item.friendshipId);
+      }
+      setSection('friends');
+    } else if (item.match) {
+      setSection('browse');
+      setExternalRustMatchRequest({ match: item.match, nonce: Date.now() });
+    }
+  }, []);
+
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications],
+  );
+  const unreadChatCount = useMemo(
+    () => notifications.filter((n) => !n.read && n.kind === 'message').length,
+    [notifications],
+  );
+
+  const activeTheme = APP_THEMES.find((t) => t.id === settings.themeId) || APP_THEMES[0];
+  const activeBanner =
+    BANNER_ARTWORKS.find((b) => b.id === settings.bannerId) || BANNER_ARTWORKS[0];
+
+  useEffect(() => {
+    applyThemeToDocument(activeTheme);
+  }, [activeTheme]);
+
+  // Handle mobile redirect sign-in results cleanly on page return
+  useEffect(() => {
+    void getRedirectResult(auth)
+      .then((res) => {
+        if (res?.user) {
+          setAuthRedirectError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg) {
+          setAuthRedirectError(msg);
+          setAuthModalOpen(true);
+        }
+      });
+  }, []);
+
+  // Auth listener + user profile, avatar & watch history hydration
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      if (!user) {
+        setProfile(null);
+        setNeedsUsernameSetup(false);
+        setHistory(loadHistory());
+        setAuthReady(true);
+        return;
+      }
+
+      try {
+        const userSnap = await getDoc(doc(db, 'users', user.uid));
+        if (userSnap.exists()) {
+          const baseProfile = userSnap.data() as UserProfile;
+          let avatarData: string | undefined;
+          try {
+            const avatarSnap = await getDoc(doc(db, 'avatars', user.uid));
+            if (avatarSnap.exists()) {
+              const raw = (avatarSnap.data() as { avatarData?: unknown }).avatarData;
+              if (typeof raw === 'string') avatarData = raw;
+            }
+          } catch {
+            // Optional avatar doc
+          }
+          setProfile({ ...baseProfile, avatarData });
+          setNeedsUsernameSetup(false);
+        } else {
+          setProfile(null);
+          setNeedsUsernameSetup(true);
+        }
+
+        try {
+          const histSnap = await getDocs(
+            query(
+              collection(db, 'users', user.uid, 'watchHistory'),
+              where('ownerId', '==', user.uid),
+              limit(40),
+            ),
+          );
+          const cloudHistory: HistoryEntry[] = histSnap.docs.map((d) => {
+            const data = d.data() as Record<string, unknown>;
+            const ts = data.watchedAt as { toMillis?: () => number } | undefined;
+            return {
+              id: String(data.id || d.id),
+              url: String(data.url || ''),
+              pageTitle: String(data.title || 'Untitled'),
+              siteName: String(data.siteName || 'StreamVault'),
+              source:
+                data.source === 'horizon' || data.source === 'sodium' || data.source === 'rust'
+                  ? data.source
+                  : 'extractor',
+              videoCount: Number(data.videoCount || 0),
+              imageCount: Number(data.imageCount || 0),
+              thumbnailUrl: typeof data.posterUrl === 'string' ? data.posterUrl : undefined,
+              inspectedAt: ts?.toMillis ? ts.toMillis() : Date.now(),
+            };
+          });
+          cloudHistory.sort((a, b) => b.inspectedAt - a.inspectedAt);
+          setHistory(cloudHistory);
+          saveHistory(cloudHistory);
+        } catch {
+          // Keep local history fallback if cloud history query fails transiently
+        }
+      } catch (err) {
+        try {
+          handleFirestoreError(err, OperationType.GET, `users/${user.uid}`);
+        } catch (wrapped) {
+          setAsyncBoundaryError(
+            wrapped instanceof Error ? wrapped : new Error(String(wrapped)),
+          );
+        }
+      } finally {
+        setAuthReady(true);
+      }
+    });
+
+    return unsub;
+  }, []);
+
+  // Watch accepted friendships (bounded) to power real-time chat message notifications
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !profile) {
+      setAcceptedFriendships([]);
+      seenMessageIdsRef.current.clear();
+      initializedChatIdsRef.current.clear();
+      return;
+    }
+
+    const uid = firebaseUser.uid;
+    const mapA = new Map<string, FriendshipItem>();
+    const mapB = new Map<string, FriendshipItem>();
+
+    const syncAccepted = () => {
+      const merged = new Map<string, FriendshipItem>();
+      mapA.forEach((v, k) => merged.set(k, v));
+      mapB.forEach((v, k) => merged.set(k, v));
+      const list = Array.from(merged.values())
+        .filter((f) => f.status === 'accepted')
+        .slice(0, 10);
+      setAcceptedFriendships(list);
+    };
+
+    const unsubA = onSnapshot(
+      query(collection(db, 'friendships'), where('userA', '==', uid), limit(25)),
+      (snap) => {
+        mapA.clear();
+        for (const d of snap.docs) {
+          const item = d.data() as FriendshipItem;
+          mapA.set(item.id, item);
+        }
+        syncAccepted();
+      },
+      () => {
+        // Silently ignore background listener errors
+      },
+    );
+
+    const unsubB = onSnapshot(
+      query(collection(db, 'friendships'), where('userB', '==', uid), limit(25)),
+      (snap) => {
+        mapB.clear();
+        for (const d of snap.docs) {
+          const item = d.data() as FriendshipItem;
+          mapB.set(item.id, item);
+        }
+        syncAccepted();
+      },
+      () => {
+        // Silently ignore background listener errors
+      },
+    );
+
+    return () => {
+      unsubA();
+      unsubB();
+    };
+  }, [authReady, firebaseUser, profile]);
+
+  // Listen for NEW incoming messages on accepted friendships and trigger in-app + browser notifications
+  useEffect(() => {
+    if (!authReady || !firebaseUser || acceptedFriendships.length === 0) return;
+
+    const myUid = firebaseUser.uid;
+    const unsubs = acceptedFriendships.map((f) => {
+      const fid = f.id;
+      const friendName = f.userA === myUid ? f.userBDisplayName : f.userADisplayName;
+      const q = query(
+        collection(db, 'friendships', fid, 'messages'),
+        where('friendshipId', '==', fid),
+        limit(20),
+      );
+
+      return onSnapshot(
+        q,
+        (snap) => {
+          const initialized = initializedChatIdsRef.current.has(fid);
+          if (!initialized) {
+            for (const d of snap.docs) {
+              seenMessageIdsRef.current.add(d.id);
+            }
+            initializedChatIdsRef.current.add(fid);
+            return;
+          }
+
+          for (const change of snap.docChanges()) {
+            if (change.type !== 'added') continue;
+            const docId = change.doc.id;
+            if (seenMessageIdsRef.current.has(docId)) continue;
+            seenMessageIdsRef.current.add(docId);
+
+            const data = change.doc.data() as Record<string, unknown>;
+            const senderId = String(data.senderId || '');
+            if (!senderId || senderId === myUid) continue;
+
+            // Skip popping an alert if user is already actively reading this exact conversation
+            if (
+              sectionRef.current === 'friends' &&
+              activeChatFriendshipIdRef.current === fid &&
+              !document.hidden
+            ) {
+              continue;
+            }
+
+            const text = String(data.text || '').trim();
+            const sharedTitle =
+              typeof data.sharedMovieTitle === 'string' ? data.sharedMovieTitle.trim() : '';
+            const body = sharedTitle ? `Shared "${sharedTitle}"${text ? ` · ${text}` : ''}` : text || 'Sent a message';
+            const title = `Message from ${friendName || `@${String(data.senderUsername || 'friend')}`}`;
+
+            pushNotification({
+              id: `msg_${docId}`,
+              kind: 'message',
+              title,
+              body,
+              createdAtMs: Date.now(),
+              friendshipId: fid,
+            });
+            showBrowserNotification(title, body, {
+              tag: `sv_msg_${fid}`,
+              channel: 'streamvault_alerts',
+              payload: { kind: 'message', friendshipId: fid },
+              onClick: () => {
+                setPendingFriendshipId(fid);
+                setSection('friends');
+              },
+            });
+          }
+        },
+        () => {
+          // Silently skip transient message listener denials
+        },
+      );
+    });
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [authReady, firebaseUser, acceptedFriendships, pushNotification]);
+
+  // Clear unread chat notifications when the user opens Friends
+  useEffect(() => {
+    if (section !== 'friends') return;
+    setNotifications((prev) =>
+      prev.map((n) => (n.kind === 'message' && !n.read ? { ...n, read: true } : n)),
+    );
+  }, [section]);
+
+  // Check Rust live & upcoming matches for Favorite Team kickoff alerts (on mount + every 3 mins)
+  useEffect(() => {
+    if (favoriteTeams.length === 0 || rustPreferences.kickoffReminder === 'off') return;
+
+    let cancelled = false;
+    const favLower = favoriteTeams.map((t) => t.name.toLowerCase());
+    const leadMins = Number(rustPreferences.kickoffReminder);
+
+    const checkFavoriteMatches = async () => {
+      try {
+        const data = await safeFetchJson<CatalogResponse>(
+          '/api/catalog?source=rust&category=all',
+        );
+        if (cancelled) return;
+        const matches = data.sportsMatches || [];
+        const now = Date.now();
+        let keysChanged = false;
+
+        for (const match of matches) {
+          const homeLower = match.homeTeam.toLowerCase();
+          const awayLower = match.awayTeam.toLowerCase();
+          const matchedTeam = favLower.find(
+            (name) => homeLower.includes(name) || awayLower.includes(name),
+          );
+          if (!matchedTeam) continue;
+          const canWatch = match.isFeatured || Boolean(match.liveStreams?.length);
+
+          if (match.status === 'live') {
+            const key = `live_${match.id}`;
+            if (!notifiedMatchKeysRef.current.has(key)) {
+              notifiedMatchKeysRef.current.add(key);
+              keysChanged = true;
+              const title = `LIVE NOW: ${match.homeTeam} vs ${match.awayTeam}`;
+              const body = canWatch
+                ? `${match.competition} · Tap to watch live channels`
+                : `${match.competition} · Live score update`;
+              pushNotification({
+                id: key,
+                kind: 'match-live',
+                title,
+                body,
+                createdAtMs: now,
+                match,
+                iconUrl: match.homeLogo || match.awayLogo,
+              });
+              showBrowserNotification(title, body, {
+                tag: key,
+                icon: match.homeLogo || match.awayLogo,
+                channel: 'streamvault_matches',
+                payload: {
+                  kind: 'match-live',
+                  matchId: match.id,
+                  homeTeam: match.homeTeam,
+                  awayTeam: match.awayTeam,
+                  competition: match.competition,
+                  startTime: match.startTime,
+                },
+                onClick: () => {
+                  setSection('browse');
+                  setExternalRustMatchRequest({ match, nonce: Date.now() });
+                },
+              });
+            }
+          } else if (match.status === 'upcoming' && leadMins > 0) {
+            const startMs = Date.parse(match.startTime);
+            const minsUntil = (startMs - now) / 60000;
+            if (Number.isFinite(startMs) && minsUntil > 0 && minsUntil <= leadMins) {
+              const key = `soon_${match.id}`;
+              if (!notifiedMatchKeysRef.current.has(key)) {
+                notifiedMatchKeysRef.current.add(key);
+                keysChanged = true;
+                const minsLabel = Math.max(1, Math.round(minsUntil));
+                const title = `Starting in ${minsLabel}m: ${match.homeTeam} vs ${match.awayTeam}`;
+                const body = canWatch
+                  ? `${match.competition} · Featured live stream ready soon`
+                  : `${match.competition} · Get ready for kickoff`;
+                pushNotification({
+                  id: key,
+                  kind: 'match-soon',
+                  title,
+                  body,
+                  createdAtMs: now,
+                  match,
+                  iconUrl: match.homeLogo || match.awayLogo,
+                });
+                showBrowserNotification(title, body, {
+                  tag: key,
+                  icon: match.homeLogo || match.awayLogo,
+                  channel: 'streamvault_matches',
+                  payload: {
+                    kind: 'match-soon',
+                    matchId: match.id,
+                    homeTeam: match.homeTeam,
+                    awayTeam: match.awayTeam,
+                    competition: match.competition,
+                    startTime: match.startTime,
+                  },
+                  onClick: () => {
+                    setSection('browse');
+                    setExternalRustMatchRequest({ match, nonce: Date.now() });
+                  },
+                });
+              }
+            } else if (
+              hasNativeStreamRelay() &&
+              Number.isFinite(startMs) &&
+              minsUntil > leadMins &&
+              minsUntil <= 24 * 60
+            ) {
+              // Schedule an exact-window native Android kickoff alarm so reminders fire even if app is closed
+              const schedKey = `sched_${match.id}_${leadMins}`;
+              if (!notifiedMatchKeysRef.current.has(schedKey)) {
+                notifiedMatchKeysRef.current.add(schedKey);
+                keysChanged = true;
+                const triggerAtMs = startMs - leadMins * 60000;
+                void scheduleNativeNotification({
+                  key: schedKey,
+                  title: `Starting in ${leadMins}m: ${match.homeTeam} vs ${match.awayTeam}`,
+                  body: canWatch
+                    ? `${match.competition} · Featured live stream ready soon`
+                    : `${match.competition} · Get ready for kickoff`,
+                  triggerAtMs,
+                  channel: 'streamvault_matches',
+                  payload: {
+                    kind: 'match-soon',
+                    matchId: match.id,
+                    homeTeam: match.homeTeam,
+                    awayTeam: match.awayTeam,
+                    competition: match.competition,
+                    startTime: match.startTime,
+                  },
+                });
+              }
+            }
+          }
+        }
+
+        if (keysChanged) {
+          saveNotifiedMatchKeys(notifiedMatchKeysRef.current);
+        }
+      } catch {
+        // Ignore transient network errors during background alert check
+      }
+    };
+
+    void checkFavoriteMatches();
+    const timer = window.setInterval(() => void checkFavoriteMatches(), 3 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [favoriteTeams, rustPreferences.kickoffReminder, pushNotification]);
+
+  const handleUpdateSettings = useCallback((next: AppSettings) => {
+    setSettings(next);
+    saveSettings(next);
+  }, []);
+
+  const recordWatchedItem = useCallback(
+    (
+      payload: InspectResult,
+      sourceOrigin: 'horizon' | 'sodium' | 'rust' | 'extractor',
+      posterOverride?: string,
+    ) => {
+      const targetUrl = (payload.finalUrl || payload.sourceUrl).slice(0, BLUEPRINT_LIMITS.urlMax);
+      const itemId = urlToItemId(targetUrl);
+      const title = (payload.pageTitle?.trim() || 'Untitled').slice(0, BLUEPRINT_LIMITS.titleMax);
+      const siteName = (payload.siteName?.trim() || 'StreamVault').slice(
+        0,
+        BLUEPRINT_LIMITS.siteNameMax,
+      );
+      const posterUrl = (
+        posterOverride ||
+        payload.images[0]?.url ||
+        payload.videos[0]?.posterUrl ||
+        ''
+      ).slice(0, BLUEPRINT_LIMITS.urlMax);
+
+      const nextEntry: HistoryEntry = {
+        id: itemId,
+        url: targetUrl,
+        pageTitle: title,
+        siteName,
+        source: sourceOrigin,
+        videoCount: payload.videos.length,
+        imageCount: payload.images.length,
+        thumbnailUrl: posterUrl || undefined,
+        inspectedAt: Date.now(),
+      };
+
+      setHistory((prev) => {
+        const deduped = prev.filter((item) => item.url !== nextEntry.url);
+        const updated = [nextEntry, ...deduped].slice(0, 40);
+        saveHistory(updated);
+        return updated;
+      });
+
+      if (firebaseUser && profile) {
+        const histDoc: Record<string, unknown> = {
+          id: itemId,
+          ownerId: firebaseUser.uid,
+          url: targetUrl,
+          title,
+          siteName,
+          source: sourceOrigin,
+          videoCount: Math.min(1000, payload.videos.length),
+          imageCount: Math.min(1000, payload.images.length),
+          watchedAt: serverTimestamp(),
+        };
+        if (posterUrl) histDoc.posterUrl = posterUrl;
+
+        void setDoc(doc(db, 'users', firebaseUser.uid, 'watchHistory', itemId), histDoc).catch(
+          (err) => {
+            try {
+              handleFirestoreError(
+                err,
+                OperationType.WRITE,
+                `users/${firebaseUser.uid}/watchHistory/${itemId}`,
+              );
+            } catch {
+              // History still saved locally
+            }
+          },
+        );
+
+        if (profile.shareWatchHistory) {
+          const sharedDoc: Record<string, unknown> = {
+            id: itemId,
+            ownerId: firebaseUser.uid,
+            ownerUsername: profile.username,
+            title,
+            siteName,
+            source: sourceOrigin,
+            pageUrl: targetUrl,
+            watchedAt: serverTimestamp(),
+          };
+          if (posterUrl) sharedDoc.posterUrl = posterUrl;
+
+          void setDoc(doc(db, 'users', firebaseUser.uid, 'sharedWatches', itemId), sharedDoc).catch(
+            (err) => {
+              try {
+                handleFirestoreError(
+                  err,
+                  OperationType.WRITE,
+                  `users/${firebaseUser.uid}/sharedWatches/${itemId}`,
+                );
+              } catch {
+                // Shared feed sync is best-effort
+              }
+            },
+          );
+        }
+      }
+    },
+    [firebaseUser, profile],
+  );
+
+  const handleDeleteOneHistory = useCallback(
+    async (entry: HistoryEntry) => {
+      const itemId = entry.id || urlToItemId(entry.url);
+      setHistory((prev) => {
+        const next = prev.filter((item) => item.url !== entry.url && (item.id || '') !== itemId);
+        saveHistory(next);
+        return next;
+      });
+
+      if (firebaseUser) {
+        try {
+          await deleteDoc(doc(db, 'users', firebaseUser.uid, 'watchHistory', itemId));
+        } catch (err) {
+          try {
+            handleFirestoreError(
+              err,
+              OperationType.DELETE,
+              `users/${firebaseUser.uid}/watchHistory/${itemId}`,
+            );
+          } catch {
+            // Best-effort cloud delete
+          }
+        }
+
+        // Also clean up corresponding sharedWatches entry if any
+        await deleteDoc(doc(db, 'users', firebaseUser.uid, 'sharedWatches', itemId)).catch(() => {
+          // Ignore if not present
+        });
+      }
+    },
+    [firebaseUser],
+  );
+
+  const handleClearAllHistory = useCallback(async () => {
+    const snapshot = [...history];
+    setHistory([]);
+    saveHistory([]);
+
+    if (firebaseUser && snapshot.length > 0) {
+      await Promise.all(
+        snapshot.map(async (entry) => {
+          const itemId = entry.id || urlToItemId(entry.url);
+          try {
+            await deleteDoc(doc(db, 'users', firebaseUser.uid, 'watchHistory', itemId));
+          } catch (err) {
+            try {
+              handleFirestoreError(
+                err,
+                OperationType.DELETE,
+                `users/${firebaseUser.uid}/watchHistory/${itemId}`,
+              );
+            } catch {
+              // Best-effort cloud clear
+            }
+          }
+          await deleteDoc(doc(db, 'users', firebaseUser.uid, 'sharedWatches', itemId)).catch(
+            () => {},
+          );
+        }),
+      );
+    }
+  }, [firebaseUser, history]);
+
+  const inspectUrl = useCallback(
+    async (rawTarget: string) => {
+      const target = rawTarget.trim();
+      if (!target) {
+        setErrorMessage('Paste or enter a movie, casting, video, or webpage link first.');
+        return;
+      }
+
+      setSection('extractor');
+      setUrlInput(target);
+      setLoading(true);
+      setErrorMessage(null);
+
+      try {
+        const payload = await safeFetchJson<InspectResult>(
+          '/api/inspect',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: target }),
+          },
+          'Could not extract media from that link.',
+        );
+
+        setResult(payload);
+        setActiveVideo(payload.videos[0] || null);
+        setFilter(payload.videos.length === 0 && payload.images.length > 0 ? 'images' : 'all');
+
+        recordWatchedItem(payload, 'extractor');
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : 'Unable to inspect link.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [recordWatchedItem],
+  );
+
+  const inspectLiveUrl = useCallback(
+    async (rawTarget: string) => {
+      const target = rawTarget.trim();
+      if (!target) {
+        setLiveLinkError('Paste a webpage or direct stream URL first.');
+        return;
+      }
+
+      setLiveLinkInput(target);
+      setLiveLinkLoading(true);
+      setLiveLinkError(null);
+      setLiveResult(null);
+      setLiveVideo(null);
+
+      try {
+        const payload = await safeFetchJson<InspectResult>(
+          '/api/inspect',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: target }),
+          },
+          'StreamVault could not inspect that link.',
+        );
+
+        setLiveResult(payload);
+
+        if (payload.videos?.length) {
+          setLiveVideo(payload.videos[0]);
+          recordWatchedItem(payload, 'extractor');
+        } else if (payload.embedCandidates?.length) {
+          setLiveLinkError(
+            'No top-level stream found yet — click an embedded player link below to scan inside it.',
+          );
+        } else {
+          throw new Error(
+            'No playable video stream was found on that page. Live links sometimes expire after the broadcast ends or block automated inspection.',
+          );
+        }
+      } catch (err) {
+        setLiveLinkError(err instanceof Error ? err.message : 'Unable to inspect this live link.');
+      } finally {
+        setLiveLinkLoading(false);
+      }
+    },
+    [recordWatchedItem],
+  );
+
+  const handleLiveLinkSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void inspectLiveUrl(liveLinkInput);
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void inspectUrl(urlInput);
+  };
+
+  const handlePasteClipboard = async () => {
+    try {
+      const clipText = await navigator.clipboard.readText();
+      if (clipText.trim()) {
+        setUrlInput(clipText.trim());
+        void inspectUrl(clipText.trim());
+      }
+    } catch {
+      setErrorMessage('Clipboard access was denied. Paste the link directly into the box.');
+    }
+  };
+
+  const openCastForVideo = (video: ExtractedVideo, el?: HTMLVideoElement | null) => {
+    setCastTargetVideo(video);
+    if (el !== undefined) setVideoElement(el);
+    setCastModalOpen(true);
+  };
+
+  const openWatchMode = (
+    streamUrl: string,
+    title: string,
+    format?: ExtractedVideo['format'],
+    ref?: string,
+  ) => {
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('watch', streamUrl);
+    nextUrl.searchParams.set('title', title);
+    nextUrl.searchParams.set('relay', settings.useRelay ? '1' : '0');
+    if (format) nextUrl.searchParams.set('fmt', format);
+    else nextUrl.searchParams.delete('fmt');
+    if (ref) nextUrl.searchParams.set('ref', ref);
+    else nextUrl.searchParams.delete('ref');
+    window.history.pushState({}, '', nextUrl.toString());
+    setWatchParams({ streamUrl, title, useRelay: settings.useRelay, format, ref });
+  };
+
+  const exitWatchMode = () => {
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.delete('watch');
+    nextUrl.searchParams.delete('title');
+    nextUrl.searchParams.delete('relay');
+    nextUrl.searchParams.delete('fmt');
+    nextUrl.searchParams.delete('ref');
+    window.history.pushState({}, '', nextUrl.toString());
+    setWatchParams(null);
+  };
+
+  const handlePlayFromHistoryOrFriend = (
+    url: string,
+    title?: string,
+    source?: 'horizon' | 'sodium' | 'rust' | 'extractor',
+    posterUrl?: string,
+  ) => {
+    if (source === 'horizon' || source === 'sodium' || source === 'rust') {
+      setSection('browse');
+      setBrowsePlayRequest({
+        url,
+        title,
+        source,
+        posterUrl,
+        nonce: Date.now(),
+      });
+    } else {
+      void inspectUrl(url);
+    }
+  };
+
+  if (asyncBoundaryError) {
+    throw asyncBoundaryError;
+  }
+
+  if (watchParams) {
+    return (
+      <WatchReceiver
+        streamUrl={watchParams.streamUrl}
+        title={watchParams.title}
+        initialUseRelay={watchParams.useRelay}
+        initialFormat={watchParams.format}
+        initialRef={watchParams.ref}
+        onExitReceiver={exitWatchMode}
+      />
+    );
+  }
+
+  const navItems: Array<{ id: AppSection; label: string; icon: typeof Compass; badge?: number }> = [
+    { id: 'browse', label: 'Browse', icon: Compass },
+    { id: 'extractor', label: 'Extractor', icon: Link2 },
+    { id: 'friends', label: 'Friends', icon: MessageSquare, badge: unreadChatCount },
+    { id: 'history', label: 'History', icon: History, badge: history.length },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[var(--sv-bg)] text-[var(--sv-text)] transition-colors duration-200">
+      {/* Clean Single-Row Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-[var(--sv-border)] bg-[var(--sv-bg)]/95 px-4 py-3 backdrop-blur-sm sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <BrandLogo size={32} className="shrink-0" />
+            <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap text-[var(--sv-text)]">
+              StreamVault
+            </span>
+          </div>
+
+          {/* Desktop Section Tabs */}
+          <nav
+            aria-label="Primary sections"
+            className="hidden items-center gap-1 rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)] p-1 md:flex"
+          >
+            {navItems.map((tab) => {
+              const Icon = tab.icon;
+              const active = section === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSection(tab.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition ${
+                    active
+                      ? 'bg-[var(--sv-accent)] text-[var(--sv-accent-fg)]'
+                      : 'text-[var(--sv-muted)] hover:text-[var(--sv-text)]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{tab.label}</span>
+                  {typeof tab.badge === 'number' && tab.badge > 0 && (
+                    <span
+                      className={`font-mono text-[10px] tabular-nums ${
+                        active ? 'opacity-85' : 'text-[var(--sv-muted)]'
+                      }`}
+                    >
+                      ({tab.badge})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <PWAInstallButton onOpenGuide={() => setInstallGuideOpen(true)} />
+
+            <NotificationBell
+              notifications={notifications}
+              unreadCount={unreadCount}
+              browserPermission={browserPermission}
+              favoriteTeamsCount={favoriteTeams.length}
+              onRequestBrowserPermission={handleRequestBrowserPermission}
+              onSelectNotification={handleOpenNotification}
+              onMarkAllRead={() =>
+                setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+              }
+              onClearAll={() => setNotifications([])}
+            />
+
+            <button
+              type="button"
+              onClick={() => {
+                if (profile && !needsUsernameSetup) {
+                  setSection('friends');
+                } else {
+                  setAuthModalOpen(true);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 py-2 text-xs font-medium whitespace-nowrap text-[var(--sv-text)] transition hover:border-[var(--sv-accent)] sm:px-3"
+              title={profile ? `Signed in as @${profile.username}` : 'Sign in with username & password'}
+            >
+              {profile ? (
+                <UserAvatar src={profile.avatarData} name={profile.displayName} size="xs" />
+              ) : (
+                <UserCircle2 className="h-3.5 w-3.5 text-[var(--sv-muted)]" />
+              )}
+              <span className="hidden sm:inline">
+                {profile ? `@${profile.username}` : 'Sign In'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSupportOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 py-2 text-xs font-medium whitespace-nowrap text-[var(--sv-text)] transition hover:border-rose-500/50 sm:px-3"
+              title="Support StreamVault"
+              aria-label="Open support QR"
+            >
+              <Heart className="h-3.5 w-3.5 text-rose-400" />
+              <span className="hidden lg:inline">Support</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 py-2 text-xs font-medium whitespace-nowrap text-[var(--sv-text)] transition hover:border-[var(--sv-accent)] sm:px-3"
+              title="Themes, banner art & interface settings"
+              aria-label="Open settings"
+            >
+              <Settings className="h-3.5 w-3.5 text-[var(--sv-muted)]" />
+              <span className="hidden lg:inline">Settings</span>
+            </button>
+
+            {section === 'extractor' && activeVideo && (
+              <button
+                type="button"
+                onClick={() => openCastForVideo(activeVideo, videoElement)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--sv-accent)] px-3 py-2 text-xs font-semibold whitespace-nowrap text-[var(--sv-accent-fg)] transition hover:bg-[var(--sv-accent-hover)] sm:px-3.5"
+              >
+                <Tv className="h-3.5 w-3.5" />
+                <span>Cast</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Mobile Section Switcher */}
+        <nav
+          aria-label="Mobile sections"
+          className="mx-auto mt-2.5 grid max-w-6xl grid-cols-4 gap-1 rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)] p-1 md:hidden"
+        >
+          {navItems.map((tab) => {
+            const Icon = tab.icon;
+            const active = section === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSection(tab.id)}
+                className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition ${
+                  active
+                    ? 'bg-[var(--sv-accent)] text-[var(--sv-accent-fg)]'
+                    : 'text-[var(--sv-muted)] hover:text-[var(--sv-text)]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{tab.label}</span>
+                {tab.id === 'friends' && typeof tab.badge === 'number' && tab.badge > 0 && (
+                  <span className="inline-flex min-w-[15px] items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[9px] font-bold leading-4 text-white tabular-nums">
+                    {tab.badge > 9 ? '9+' : tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+        {/* SECTION 1 (MAIN): Horizon & Sodium Catalog Browser */}
+        {section === 'browse' && (
+          <BrowseSection
+            useRelay={settings.useRelay}
+            theaterGlow={settings.theaterGlow}
+            defaultPlaybackRate={settings.defaultPlaybackRate}
+            onToggleRelay={() =>
+              handleUpdateSettings({ ...settings, useRelay: !settings.useRelay })
+            }
+            onOpenCast={openCastForVideo}
+            onVideoElementReady={setVideoElement}
+            onRecordHistory={recordWatchedItem}
+            onOpenInExtractor={(url) => void inspectUrl(url)}
+            onOpenHistory={() => setSection('history')}
+            onShareMovieToChat={(title, url) => {
+              setPendingShareMovie({ title, url });
+              setSection('friends');
+            }}
+            favoriteTeams={favoriteTeams}
+            onToggleFavoriteTeam={handleToggleFavoriteTeam}
+            rustPreferences={rustPreferences}
+            onUpdateRustPreferences={handleUpdateRustPreferences}
+            browserPermission={browserPermission}
+            onRequestBrowserPermission={handleRequestBrowserPermission}
+            externalPlayRequest={browsePlayRequest}
+            externalRustMatchRequest={externalRustMatchRequest}
+          />
+        )}
+
+        {/* SECTION 2: Link Extractor & Live Links */}
+        {section === 'extractor' && (
+          <>
+            <section className="relative overflow-hidden rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)] p-5 sm:p-6">
+              {activeBanner.imageUrl && (
+                <>
+                  <img
+                    src={activeBanner.imageUrl}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 right-0 h-full w-48 object-cover opacity-20 sm:w-72 sm:opacity-25"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, var(--sv-surface) 0%, var(--sv-surface) 62%, transparent 100%)',
+                    }}
+                  />
+                </>
+              )}
+
+              <div className="relative z-10">
+                <div className="max-w-2xl">
+                  <div className="flex items-center justify-between gap-3">
+                    <h1 className="font-display text-xl font-bold tracking-tight text-[var(--sv-text)] sm:text-2xl">
+                      Paste a link to get started
+                    </h1>
+                    <button
+                      type="button"
+                      onClick={() => setHelpOpen((open) => !open)}
+                      aria-expanded={helpOpen}
+                      aria-label={helpOpen ? 'Hide help' : 'Show help'}
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--sv-border)] bg-[var(--sv-bg)] text-[var(--sv-muted)] transition hover:border-[var(--sv-accent)] hover:text-[var(--sv-accent)]"
+                      title="How StreamVault works"
+                    >
+                      <CircleHelp className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+                  <div className="relative flex-1">
+                    <Link2 className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--sv-muted)]" />
+                    <input
+                      type="text"
+                      inputMode="url"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={urlInput}
+                      onChange={(e) => setUrlInput(e.target.value)}
+                      placeholder="Paste any video, movie, or stream link (https://...)"
+                      aria-label="Media or webpage link"
+                      className="w-full rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] py-3 pr-24 pl-10 font-mono text-sm text-[var(--sv-text)] placeholder:text-[var(--sv-muted)]/70 focus:border-[var(--sv-accent)] focus:outline-none"
+                    />
+                    <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
+                      {urlInput && (
+                        <button
+                          type="button"
+                          onClick={() => setUrlInput('')}
+                          className="rounded p-1.5 text-[var(--sv-muted)] hover:bg-[var(--sv-surface-2)] hover:text-[var(--sv-text)]"
+                          aria-label="Clear link"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handlePasteClipboard}
+                        className="inline-flex items-center gap-1 rounded border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 py-1 text-xs font-medium text-[var(--sv-text)] transition hover:border-[var(--sv-accent)]"
+                        title="Paste link from clipboard"
+                      >
+                        <ClipboardPaste className="h-3 w-3" />
+                        <span>Paste</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--sv-accent)] px-5 py-3 text-sm font-semibold whitespace-nowrap text-[var(--sv-accent-fg)] transition hover:bg-[var(--sv-accent-hover)] disabled:opacity-60"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Inspecting…</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Fetch Media</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                {helpOpen && (
+                  <div className="mt-4 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] p-3.5 text-xs leading-relaxed text-[var(--sv-muted)]">
+                    <p className="font-semibold text-[var(--sv-text)]">How it works</p>
+                    <p className="mt-1">
+                      Paste a video page, embed, or direct stream URL, then tap Fetch Media.
+                      StreamVault scans the page for playable video and related images.
+                    </p>
+                    <p className="mt-2">
+                      <span className="font-semibold text-[var(--sv-text)]">Formats:</span> MP4,
+                      WebM, and HLS may be detected. Some sites restrict playback with DRM, sign-in,
+                      or other protections.
+                    </p>
+                    <p className="mt-2">
+                      <span className="font-semibold text-[var(--sv-text)]">TV:</span> Use Cast
+                      after a playable video is found to open the available casting options.
+                    </p>
+                  </div>
+                )}
+
+                {settings.showSampleLinks && (
+                  <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[var(--sv-muted)]">
+                    <span>Examples:</span>
+                    {SAMPLE_LINKS.map((sample, idx) => (
+                      <span key={sample.url} className="inline-flex items-center gap-3">
+                        {idx > 0 && <span aria-hidden="true">·</span>}
+                        <button
+                          type="button"
+                          onClick={() => void inspectUrl(sample.url)}
+                          disabled={loading}
+                          className="font-medium text-[var(--sv-text)]/85 underline-offset-4 transition hover:text-[var(--sv-accent)] hover:underline disabled:opacity-50"
+                        >
+                          {sample.label}
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {errorMessage && (
+                  <div className="mt-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-500">
+                    {errorMessage}
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Separate direct live-stream input */}
+            <section className="rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)] p-5 sm:p-6">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-base font-semibold text-[var(--sv-text)]">
+                    Live Links
+                  </h2>
+                  <p className="mt-1 text-xs text-[var(--sv-muted)]">
+                    Inspect a live match page, embedded player, or direct HLS stream separately.
+                  </p>
+                </div>
+                <span className="font-mono text-[11px] font-medium whitespace-nowrap text-[var(--sv-muted)]">
+                  HLS · MP4 · Embeds
+                </span>
+              </div>
+              <form onSubmit={handleLiveLinkSubmit} className="flex flex-col gap-2.5 sm:flex-row">
+                <input
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={liveLinkInput}
+                  onChange={(e) => setLiveLinkInput(e.target.value)}
+                  placeholder="Paste a live stream page, match link, or .m3u8 URL"
+                  aria-label="Direct live stream URL"
+                  className="min-w-0 flex-1 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] px-3.5 py-3 font-mono text-sm text-[var(--sv-text)] placeholder:text-[var(--sv-muted)]/70 focus:border-[var(--sv-accent)] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={liveLinkLoading}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--sv-accent)] bg-[var(--sv-accent)] px-5 py-3 text-sm font-semibold whitespace-nowrap text-[var(--sv-accent-fg)] transition hover:bg-[var(--sv-accent-hover)] disabled:opacity-60"
+                >
+                  {liveLinkLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" /> Checking…
+                    </>
+                  ) : (
+                    <>
+                      Fetch Live Link <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
+                </button>
+              </form>
+              {liveLinkError && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-400"
+                >
+                  {liveLinkError}
+                </p>
+              )}
+
+              {liveVideo && (
+                <div className="mt-5">
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <p className="truncate text-xs font-medium text-[var(--sv-text)]">
+                        {liveResult?.pageTitle || liveVideo.title}
+                      </p>
+                      {liveResult && liveResult.videos.length > 1 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {liveResult.videos.slice(0, 6).map((vid, idx) => {
+                            const selected = vid.id === liveVideo.id;
+                            return (
+                              <button
+                                key={vid.id}
+                                type="button"
+                                onClick={() => setLiveVideo(vid)}
+                                className={`rounded-md border px-2 py-1 font-mono text-[11px] font-semibold whitespace-nowrap transition ${
+                                  selected
+                                    ? 'border-[var(--sv-accent)] bg-[var(--sv-accent)] text-[var(--sv-accent-fg)]'
+                                    : 'border-[var(--sv-border)] bg-[var(--sv-bg)] text-[var(--sv-muted)] hover:text-[var(--sv-text)]'
+                                }`}
+                              >
+                                Stream {idx + 1} · {vid.format.toUpperCase()}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLiveVideo(null);
+                        setLiveResult(null);
+                      }}
+                      className="shrink-0 rounded-md border border-[var(--sv-border)] px-2.5 py-1 text-xs whitespace-nowrap text-[var(--sv-muted)] hover:text-[var(--sv-text)]"
+                    >
+                      Close live player
+                    </button>
+                  </div>
+                  <VideoTheater
+                    video={liveVideo}
+                    useRelay={settings.useRelay}
+                    theaterGlow={settings.theaterGlow}
+                    defaultPlaybackRate={settings.defaultPlaybackRate}
+                    onToggleRelay={() =>
+                      handleUpdateSettings({ ...settings, useRelay: !settings.useRelay })
+                    }
+                    onOpenCast={(el) => openCastForVideo(liveVideo, el)}
+                    onVideoElementReady={setVideoElement}
+                  />
+                </div>
+              )}
+
+              {liveResult && liveResult.embedCandidates.length > 0 && (
+                <div className="mt-4 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] p-3.5">
+                  <p className="text-xs font-semibold text-[var(--sv-text)]">
+                    Detected Embedded Live Players
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[var(--sv-muted)]">
+                    Tap any clean embed host below to inspect deeper if the main stream failed or expired.
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {liveResult.embedCandidates.slice(0, 6).map((embedUrl) => {
+                      let hostLabel = embedUrl;
+                      try {
+                        hostLabel = new URL(embedUrl).hostname;
+                      } catch {
+                        // fallback
+                      }
+                      return (
+                        <button
+                          key={embedUrl}
+                          type="button"
+                          onClick={() => void inspectLiveUrl(embedUrl)}
+                          className="max-w-xs truncate rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-3 py-1.5 font-mono text-xs text-[var(--sv-text)] transition hover:border-[var(--sv-accent)]"
+                          title={embedUrl}
+                        >
+                          Inspect {hostLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Loading Skeleton */}
+            {loading && (
+              <div className="space-y-4">
+                <div className="h-16 animate-pulse rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)]" />
+                <div className="aspect-video animate-pulse rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)]" />
+              </div>
+            )}
+
+            {/* Active Inspection Results */}
+            {!loading && result && (
+              <>
+                <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)] px-5 py-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-display text-base font-semibold text-[var(--sv-text)]">
+                      {result.pageTitle}
+                    </div>
+                    {result.description && (
+                      <p className="mt-0.5 line-clamp-1 text-xs text-[var(--sv-muted)]">
+                        {result.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-[var(--sv-muted)] tabular-nums">
+                    <span className="text-[var(--sv-accent)]">{result.videos.length} videos</span>
+                    <span>·</span>
+                    <span>{result.images.length} images</span>
+                    <span>·</span>
+                    <span className="text-emerald-500">
+                      {result.blockedAdsCount} ad/tracker URLs stripped
+                    </span>
+                  </div>
+                </section>
+
+                {activeVideo && (
+                  <VideoTheater
+                    video={activeVideo}
+                    useRelay={settings.useRelay}
+                    theaterGlow={settings.theaterGlow}
+                    defaultPlaybackRate={settings.defaultPlaybackRate}
+                    onToggleRelay={() =>
+                      handleUpdateSettings({ ...settings, useRelay: !settings.useRelay })
+                    }
+                    onOpenCast={(el) => openCastForVideo(activeVideo, el)}
+                    onVideoElementReady={setVideoElement}
+                  />
+                )}
+
+                {result.embedCandidates.length > 0 && (
+                  <section className="rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)] p-4">
+                    <div>
+                      <h2 className="font-display text-sm font-semibold text-[var(--sv-text)]">
+                        Detected Embedded Player Sources
+                      </h2>
+                      <p className="text-xs text-[var(--sv-muted)]">
+                        Click any clean sub-link below to scan deeper without loading page ads.
+                      </p>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {result.embedCandidates.map((embedUrl) => (
+                        <button
+                          key={embedUrl}
+                          type="button"
+                          onClick={() => void inspectUrl(embedUrl)}
+                          className="max-w-xs truncate rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] px-3 py-1.5 font-mono text-xs text-[var(--sv-text)] transition hover:border-[var(--sv-accent)]"
+                          title={embedUrl}
+                        >
+                          Inspect {new URL(embedUrl).hostname}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {result.videos.length > 0 || result.images.length > 0 ? (
+                  <MediaGallery
+                    videos={result.videos}
+                    images={result.images}
+                    activeVideoId={activeVideo?.id || null}
+                    filter={filter}
+                    onFilterChange={setFilter}
+                    onSelectVideo={(vid) => {
+                      setActiveVideo(vid);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    onCastVideo={(vid) => openCastForVideo(vid)}
+                  />
+                ) : (
+                  <section className="rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)] px-6 py-10 text-center">
+                    <p className="text-sm font-medium text-[var(--sv-text)]">
+                      No playable media streams or images were exposed in the page markup.
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--sv-muted)]">
+                      Some websites gate video behind interactive CAPTCHA challenges, login
+                      sessions, or DRM encryption. If an embedded player link appeared above, click
+                      it to scan deeper.
+                    </p>
+                  </section>
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        {/* SECTION 3: Friends, Chat & Movies Watched by Friends */}
+        {section === 'friends' && (
+          <FriendsSection
+            firebaseUser={firebaseUser}
+            authReady={authReady}
+            profile={profile}
+            needsUsernameSetup={needsUsernameSetup}
+            onProfileChange={(next) => {
+              setProfile((prev) =>
+                next
+                  ? {
+                      ...next,
+                      avatarData:
+                        'avatarData' in next
+                          ? next.avatarData
+                          : prev?.uid === next.uid
+                            ? prev.avatarData
+                            : undefined,
+                    }
+                  : null,
+              );
+              setNeedsUsernameSetup(false);
+            }}
+            onWatchSharedMovie={(url, title, source, posterUrl) =>
+              handlePlayFromHistoryOrFriend(url, title, source, posterUrl)
+            }
+            pendingShareMovie={pendingShareMovie}
+            onClearPendingShareMovie={() => setPendingShareMovie(null)}
+            initialFriendshipId={pendingFriendshipId}
+            onClearInitialFriendshipId={() => setPendingFriendshipId(null)}
+            onActiveFriendshipChange={(fid) => {
+              activeChatFriendshipIdRef.current = fid;
+            }}
+          />
+        )}
+
+        {/* SECTION 4: Watch History with 1-by-1 removal */}
+        {section === 'history' && (
+          <HistorySection
+            history={history}
+            isSignedIn={Boolean(firebaseUser && profile)}
+            onPlayEntry={(entry) =>
+              handlePlayFromHistoryOrFriend(
+                entry.url,
+                entry.pageTitle,
+                entry.source,
+                entry.thumbnailUrl,
+              )
+            }
+            onDeleteOne={(entry) => void handleDeleteOneHistory(entry)}
+            onClearAll={() => void handleClearAllHistory()}
+            onShareMovie={(title, url) => {
+              setPendingShareMovie({ title, url });
+              setSection('friends');
+            }}
+            onGoToBrowse={() => setSection('browse')}
+          />
+        )}
+      </main>
+
+      {/* Sign In Modal */}
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthRedirectError(null);
+        }}
+        firebaseUser={firebaseUser}
+        profile={profile}
+        needsUsernameSetup={needsUsernameSetup}
+        externalError={authRedirectError}
+        onNeedsUsernameSetup={() => setNeedsUsernameSetup(true)}
+        onProfileReady={(next) => {
+          setProfile((prev) => ({
+            ...next,
+            avatarData:
+              'avatarData' in next
+                ? next.avatarData
+                : prev?.uid === next.uid
+                  ? prev.avatarData
+                  : undefined,
+          }));
+          setAuthRedirectError(null);
+          setNeedsUsernameSetup(false);
+          setAuthModalOpen(false);
+        }}
+      />
+
+      {/* Settings Drawer */}
+      <SettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onUpdateSettings={handleUpdateSettings}
+        onOpenInstallGuide={() => setInstallGuideOpen(true)}
+        onOpenSupport={() => setSupportOpen(true)}
+        profile={profile}
+        onUpdateAvatar={(nextAvatar) =>
+          setProfile((prev) => (prev ? { ...prev, avatarData: nextAvatar } : prev))
+        }
+      />
+
+      {/* Support QR Modal */}
+      <SupportModal
+        isOpen={supportOpen}
+        onClose={() => setSupportOpen(false)}
+      />
+
+      {/* Cast Modal */}
+      {castTargetVideo && (
+        <CastModal
+          isOpen={castModalOpen}
+          onClose={() => setCastModalOpen(false)}
+          video={castTargetVideo}
+          useRelay={settings.useRelay}
+          videoElement={videoElement}
+          onOpenWatchMode={openWatchMode}
+        />
+      )}
+
+      {/* PWA Install Guide */}
+      <PWAInstallGuideModal
+        isOpen={installGuideOpen}
+        onClose={() => setInstallGuideOpen(false)}
+      />
+
+      {/* Floating In-App Notification Toasts */}
+      <NotificationToasts
+        toasts={toasts}
+        onOpen={handleOpenNotification}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+      />
+
+      {/* Offline Status Banner */}
+      <OfflineIndicator />
+    </div>
+  );
+}
+
+export default App;

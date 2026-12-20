@@ -1,0 +1,371 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFriendshipId(fid) {
+      return fid is string && fid.size() >= 3 && fid.size() <= 260 && fid.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(u) {
+      return u is string && u.size() >= 3 && u.size() <= 24 && u.matches('^[a-z0-9_]+$');
+    }
+
+    function canonicalFriendshipId(uid1, uid2) {
+      return uid1 < uid2 ? uid1 + '_' + uid2 : uid2 + '_' + uid1;
+    }
+
+    function isAcceptedFriendWith(targetUid) {
+      let fid = canonicalFriendshipId(request.auth.uid, targetUid);
+      let fPath = /databases/$(database)/documents/friendships/$(fid);
+      return exists(fPath) && get(fPath).data.status == 'accepted';
+    }
+
+    function isAcceptedFriendDoc(fid) {
+      let fPath = /databases/$(database)/documents/friendships/$(fid);
+      return exists(fPath)
+        && get(fPath).data.status == 'accepted'
+        && (get(fPath).data.userA == request.auth.uid || get(fPath).data.userB == request.auth.uid);
+    }
+
+    function isWatchSharingEnabled(userId) {
+      let uPath = /databases/$(database)/documents/users/$(userId);
+      return exists(uPath) && get(uPath).data.shareWatchHistory == true;
+    }
+
+    function isValidUsernameClaim(data, username) {
+      return data.keys().hasAll(['uid', 'username', 'displayName', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'username', 'displayName', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidUsername(data.username)
+        && data.username == username
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 48
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'username', 'displayName', 'shareWatchHistory', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'displayName', 'shareWatchHistory', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && isValidUsername(data.username)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 48
+        && data.shareWatchHistory is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserAvatar(data, userId) {
+      return data.keys().hasAll(['uid', 'avatarData', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'avatarData', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.avatarData is string
+        && data.avatarData.size() >= 8
+        && data.avatarData.size() <= 24000
+        && data.avatarData.matches('^(data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+|/assets/[a-zA-Z0-9_\\-./]+|https://[^\\s]+)$')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWatchHistoryItem(data, userId, itemId) {
+      return data.keys().hasAll(['id', 'ownerId', 'url', 'title', 'siteName', 'source', 'videoCount', 'imageCount', 'watchedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'url', 'title', 'siteName', 'source', 'posterUrl', 'videoCount', 'imageCount', 'watchedAt'])
+        && isValidId(data.id)
+        && data.id == itemId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.url is string
+        && data.url.size() >= 1
+        && data.url.size() <= 1000
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.siteName is string
+        && data.siteName.size() >= 1
+        && data.siteName.size() <= 100
+        && data.source in ['horizon', 'sodium', 'rust', 'extractor']
+        && (!('posterUrl' in data) || (data.posterUrl is string && data.posterUrl.size() <= 1000))
+        && data.videoCount is number
+        && data.videoCount >= 0
+        && data.videoCount <= 1000
+        && data.imageCount is number
+        && data.imageCount >= 0
+        && data.imageCount <= 1000
+        && data.watchedAt is timestamp;
+    }
+
+    function isValidSharedWatch(data, userId, itemId) {
+      return data.keys().hasAll(['id', 'ownerId', 'ownerUsername', 'title', 'siteName', 'source', 'pageUrl', 'watchedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'ownerUsername', 'title', 'siteName', 'source', 'pageUrl', 'posterUrl', 'watchedAt'])
+        && isValidId(data.id)
+        && data.id == itemId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && isValidUsername(data.ownerUsername)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.siteName is string
+        && data.siteName.size() >= 1
+        && data.siteName.size() <= 100
+        && data.source in ['horizon', 'sodium', 'rust', 'extractor']
+        && data.pageUrl is string
+        && data.pageUrl.size() >= 1
+        && data.pageUrl.size() <= 1000
+        && (!('posterUrl' in data) || (data.posterUrl is string && data.posterUrl.size() <= 1000))
+        && data.watchedAt is timestamp;
+    }
+
+    function isValidFriendship(data, friendshipId) {
+      return data.keys().hasAll([
+          'id', 'userA', 'userB', 'userAUsername', 'userBUsername',
+          'userADisplayName', 'userBDisplayName', 'requesterId', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userA', 'userB', 'userAUsername', 'userBUsername',
+          'userADisplayName', 'userBDisplayName', 'requesterId', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidFriendshipId(data.id)
+        && data.id == friendshipId
+        && isValidId(data.userA)
+        && isValidId(data.userB)
+        && data.userA < data.userB
+        && data.id == data.userA + '_' + data.userB
+        && isValidUsername(data.userAUsername)
+        && isValidUsername(data.userBUsername)
+        && data.userADisplayName is string && data.userADisplayName.size() >= 1 && data.userADisplayName.size() <= 48
+        && data.userBDisplayName is string && data.userBDisplayName.size() >= 1 && data.userBDisplayName.size() <= 48
+        && isValidId(data.requesterId)
+        && (data.requesterId == data.userA || data.requesterId == data.userB)
+        && data.status in ['pending', 'accepted']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, friendshipId, messageId) {
+      return data.keys().hasAll(['id', 'friendshipId', 'senderId', 'senderUsername', 'text', 'createdAt'])
+        && data.keys().hasOnly(['id', 'friendshipId', 'senderId', 'senderUsername', 'text', 'sharedMovieTitle', 'sharedMovieUrl', 'createdAt'])
+        && isValidId(data.id)
+        && data.id == messageId
+        && isValidFriendshipId(data.friendshipId)
+        && data.friendshipId == friendshipId
+        && isValidId(data.senderId)
+        && data.senderId == request.auth.uid
+        && isValidUsername(data.senderUsername)
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 1000
+        && (!('sharedMovieTitle' in data) || (data.sharedMovieTitle is string && data.sharedMovieTitle.size() <= 200))
+        && (!('sharedMovieUrl' in data) || (data.sharedMovieUrl is string && data.sharedMovieUrl.size() <= 1000))
+        && data.createdAt is timestamp;
+    }
+
+    match /usernames/{username} {
+      allow get: if isSignedIn() && isValidUsername(username);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidUsername(username)
+        && isValidUsernameClaim(incoming(), username)
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/usernames/$(username));
+      allow update: if isSignedIn()
+        && isValidUsername(username)
+        && isValidUsernameClaim(incoming(), username)
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().username == existing().username
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']);
+      allow delete: if isSignedIn()
+        && isValidUsername(username)
+        && existing().uid == request.auth.uid;
+    }
+
+    match /avatars/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && (request.auth.uid == userId || isAcceptedFriendWith(userId));
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserAvatar(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserAvatar(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['avatarData', 'updatedAt']);
+      allow delete: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().username == existing().username
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'shareWatchHistory', 'updatedAt']);
+      allow delete: if false;
+
+      match /watchHistory/{itemId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(itemId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId && resource.data.ownerId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && request.auth.uid == userId
+          && isValidWatchHistoryItem(incoming(), userId, itemId)
+          && incoming().watchedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && request.auth.uid == userId
+          && isValidWatchHistoryItem(incoming(), userId, itemId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().watchedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['url', 'title', 'siteName', 'source', 'posterUrl', 'videoCount', 'imageCount', 'watchedAt']);
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(itemId) && request.auth.uid == userId;
+      }
+
+      match /sharedWatches/{itemId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && (
+            request.auth.uid == userId
+            || isAcceptedFriendWith(userId)
+          );
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && resource.data.ownerId == userId
+          && (
+            request.auth.uid == userId
+            || isAcceptedFriendWith(userId)
+          );
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && request.auth.uid == userId
+          && isValidSharedWatch(incoming(), userId, itemId)
+          && incoming().watchedAt == request.time
+          && isWatchSharingEnabled(userId);
+        allow update: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(itemId)
+          && request.auth.uid == userId
+          && isValidSharedWatch(incoming(), userId, itemId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().ownerUsername == existing().ownerUsername
+          && incoming().id == existing().id
+          && incoming().watchedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'siteName', 'source', 'pageUrl', 'posterUrl', 'watchedAt'])
+          && isWatchSharingEnabled(userId);
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(itemId) && request.auth.uid == userId;
+      }
+    }
+
+    match /friendships/{friendshipId} {
+      allow get: if isSignedIn()
+        && isValidFriendshipId(friendshipId)
+        && (existing().userA == request.auth.uid || existing().userB == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.userA == request.auth.uid || resource.data.userB == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidFriendshipId(friendshipId)
+        && isValidFriendship(incoming(), friendshipId)
+        && incoming().requesterId == request.auth.uid
+        && incoming().status == 'pending'
+        && (incoming().userA == request.auth.uid || incoming().userB == request.auth.uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(incoming().userA))
+        && exists(/databases/$(database)/documents/users/$(incoming().userB));
+      allow update: if isSignedIn()
+        && isValidFriendshipId(friendshipId)
+        && isValidFriendship(incoming(), friendshipId)
+        && (existing().userA == request.auth.uid || existing().userB == request.auth.uid)
+        && incoming().id == existing().id
+        && incoming().userA == existing().userA
+        && incoming().userB == existing().userB
+        && incoming().requesterId == existing().requesterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().status == 'pending'
+            && incoming().status == 'accepted'
+            && request.auth.uid != existing().requesterId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          ||
+          (
+            existing().status == 'accepted'
+            && incoming().status == 'accepted'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['userAUsername', 'userBUsername', 'userADisplayName', 'userBDisplayName', 'updatedAt'])
+          )
+        );
+      allow delete: if isSignedIn()
+        && isValidFriendshipId(friendshipId)
+        && (existing().userA == request.auth.uid || existing().userB == request.auth.uid);
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn()
+          && isValidFriendshipId(friendshipId)
+          && isValidId(messageId)
+          && isAcceptedFriendDoc(friendshipId);
+        allow list: if isSignedIn()
+          && isValidFriendshipId(friendshipId)
+          && resource.data.friendshipId == friendshipId
+          && isAcceptedFriendDoc(friendshipId);
+        allow create: if isSignedIn()
+          && isValidFriendshipId(friendshipId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), friendshipId, messageId)
+          && incoming().createdAt == request.time
+          && isAcceptedFriendDoc(friendshipId);
+        allow update, delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "UsernameIndex": {
+      "title": "UsernameIndex",
+      "description": "Maps a unique lowercase username to a user ID and public display name without exposing any PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and sharing preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "shareWatchHistory": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "shareWatchHistory", "createdAt", "updatedAt"]
+    },
+    "UserAvatar": {
+      "title": "UserAvatar",
+      "description": "Compact user profile picture (compressed 96x96 image data URL or preset asset path).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "avatarData": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 24000,
+          "pattern": "^(data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+|/assets/[a-zA-Z0-9_\\-./]+|https://[^\\s]+)$"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "avatarData", "updatedAt"]
+    },
+    "WatchHistoryItem": {
+      "title": "WatchHistoryItem",
+      "description": "A single movie, show, or link watched/inspected by the user, supporting individual 1-by-1 deletion.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "url": { "type": "string", "maxLength": 1000 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "siteName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "source": { "type": "string", "enum": ["horizon", "sodium", "rust", "extractor"] },
+        "posterUrl": { "type": "string", "maxLength": 1000 },
+        "videoCount": { "type": "number" },
+        "imageCount": { "type": "number" },
+        "watchedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "url", "title", "siteName", "source", "videoCount", "imageCount", "watchedAt"]
+    },
+    "SharedWatchItem": {
+      "title": "SharedWatchItem",
+      "description": "Movies watched by a user shared with accepted friends when shareWatchHistory is enabled.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerUsername": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "siteName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "source": { "type": "string", "enum": ["horizon", "sodium", "rust", "extractor"] },
+        "pageUrl": { "type": "string", "maxLength": 1000 },
+        "posterUrl": { "type": "string", "maxLength": 1000 },
+        "watchedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "ownerUsername", "title", "siteName", "source", "pageUrl", "watchedAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Canonical friendship connection between two users (userA < userB).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 260 },
+        "userA": { "type": "string", "maxLength": 128 },
+        "userB": { "type": "string", "maxLength": 128 },
+        "userAUsername": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "userBUsername": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "userADisplayName": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "userBDisplayName": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "requesterId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "accepted"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userA",
+        "userB",
+        "userAUsername",
+        "userBUsername",
+        "userADisplayName",
+        "userBDisplayName",
+        "requesterId",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Direct 1-on-1 message between two accepted friends.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "friendshipId": { "type": "string", "maxLength": 260 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderUsername": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "sharedMovieTitle": { "type": "string", "maxLength": 200 },
+        "sharedMovieUrl": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "friendshipId", "senderId", "senderUsername", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameIndex" },
+      "description": "Public username lookup index for unique username registration and friend discovery."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and watch-activity sharing toggle."
+    },
+    "/users/{userId}/watchHistory/{itemId}": {
+      "schema": { "$ref": "#/entities/WatchHistoryItem" },
+      "description": "Owner-private watch history items with single-item delete support."
+    },
+    "/users/{userId}/sharedWatches/{itemId}": {
+      "schema": { "$ref": "#/entities/SharedWatchItem" },
+      "description": "Movies watched by the user visible only to accepted friends when sharing is enabled."
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Friendships and pending requests keyed canonically as uidA_uidB."
+    },
+    "/friendships/{friendshipId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Direct friend chat messages scoped by parent accepted friendship."
+    },
+    "/avatars/{userId}": {
+      "schema": { "$ref": "#/entities/UserAvatar" },
+      "description": "Custom profile picture thumbnails accessible to the owner and accepted friends."
+    }
+  }
+}

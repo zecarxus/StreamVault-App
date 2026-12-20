@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: stream-vault
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm install --include=dev --no-audit --no-fund --legacy-peer-deps && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"

@@ -1,0 +1,5 @@
+{
+  "name": "StreamVault",
+  "description": "A link-based media finder, video player and TV casting app.",
+  "requestFramePermissions": ["microphone"]
+}

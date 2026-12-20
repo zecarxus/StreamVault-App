@@ -1,0 +1,15 @@
+{
+	"appId": "com.zecarxus.streamvault",
+	"appName": "StreamVault",
+	"webDir": "dist",
+	"android": {
+		"allowMixedContent": true
+	},
+	"server": {
+		"url": "https://stream-vault.onrender.com",
+		"cleartext": false,
+		"allowNavigation": [
+			"stream-vault.onrender.com"
+		]
+	}
+}
