@@ -1698,7 +1698,7 @@ function rewriteM3u8Playlist(
     .join('\n');
 }
 
-async function startServer() {
+export function createApiApp(): express.Express {
   const app = express();
   app.use(express.json({ limit: '64kb' }));
 
@@ -3455,6 +3455,11 @@ async function startServer() {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApiApp();
   const server = http.createServer(app);
 
   if (!IS_PROD) {
@@ -3481,7 +3486,13 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Server failed to start:', err);
-  process.exit(1);
-});
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isMainModule && !process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Server failed to start:', err);
+    process.exit(1);
+  });
+}

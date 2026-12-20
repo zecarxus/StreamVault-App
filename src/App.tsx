@@ -218,7 +218,7 @@ export function App() {
     return {
       streamUrl: watch,
       title: params.get('title') || 'Ad-Free Stream',
-      useRelay: params.get('relay') === '1',
+      useRelay: params.get('relay') !== '0',
       format: fmt || undefined,
       ref,
     };

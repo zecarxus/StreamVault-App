@@ -253,8 +253,8 @@ export function SettingsModal({
             </h3>
 
             <ToggleRow
-              label="Server Relay Fallback"
-              description="Off uses direct on-device playback inside the Android app to save server bandwidth. Turn on only if a stream fails to load."
+              label="Ad-Free Server Relay"
+              description="On by default to bypass CORS and block trackers. Turn off to use direct playback (zero server bandwidth inside the Android app)."
               checked={settings.useRelay}
               onChange={(useRelay) => onUpdateSettings({ ...settings, useRelay })}
             />

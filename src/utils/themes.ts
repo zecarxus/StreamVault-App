@@ -166,7 +166,7 @@ export const BANNER_ARTWORKS: BannerArtwork[] = [
 export const DEFAULT_SETTINGS: AppSettings = {
   themeId: APP_THEMES[0].id,
   bannerId: 'none',
-  useRelay: false,
+  useRelay: true,
   showSampleLinks: true,
   showDisclaimer: true,
   theaterGlow: true,
@@ -175,10 +175,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 const SETTINGS_STORAGE_KEY = 'streamvault_settings_v3';
 const LEGACY_SETTINGS_KEY = 'streamvault_settings_v2';
-const DIRECT_DEFAULT_MIGRATION_KEY = 'streamvault_direct_default_v2';
+const RELAY_DEFAULT_MIGRATION_KEY = 'streamvault_relay_default_v3';
 
 export function loadSavedSettings(): AppSettings {
-  const baseDefaults: AppSettings = { ...DEFAULT_SETTINGS, useRelay: false };
+  const baseDefaults: AppSettings = { ...DEFAULT_SETTINGS, useRelay: true };
 
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
@@ -203,11 +203,11 @@ export function loadSavedSettings(): AppSettings {
           theaterGlow: baseDefaults.theaterGlow,
           defaultPlaybackRate: baseDefaults.defaultPlaybackRate,
         };
-        window.localStorage.setItem(DIRECT_DEFAULT_MIGRATION_KEY, '1');
+        window.localStorage.setItem(RELAY_DEFAULT_MIGRATION_KEY, '1');
         saveSettings(migrated);
         return migrated;
       }
-      window.localStorage.setItem(DIRECT_DEFAULT_MIGRATION_KEY, '1');
+      window.localStorage.setItem(RELAY_DEFAULT_MIGRATION_KEY, '1');
       return baseDefaults;
     }
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
@@ -216,11 +216,11 @@ export function loadSavedSettings(): AppSettings {
     let useRelay =
       typeof parsed.useRelay === 'boolean' ? parsed.useRelay : baseDefaults.useRelay;
 
-    // One-time upgrade: switch existing installs from Relay default to Direct default.
-    // Users can still manually toggle Relay back on later and their choice will persist.
-    if (!window.localStorage.getItem(DIRECT_DEFAULT_MIGRATION_KEY)) {
-      useRelay = false;
-      window.localStorage.setItem(DIRECT_DEFAULT_MIGRATION_KEY, '1');
+    // One-time revert: switch existing installs back to Relay default.
+    // Users can still manually toggle Direct mode on later and their choice will persist.
+    if (!window.localStorage.getItem(RELAY_DEFAULT_MIGRATION_KEY)) {
+      useRelay = true;
+      window.localStorage.setItem(RELAY_DEFAULT_MIGRATION_KEY, '1');
     }
 
     const result: AppSettings = {
