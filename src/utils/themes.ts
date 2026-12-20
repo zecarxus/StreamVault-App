@@ -1,5 +1,3 @@
-import { hasNativeStreamRelay } from './nativeBridge';
-
 export interface AppTheme {
   id: string;
   label: string;
@@ -168,7 +166,7 @@ export const BANNER_ARTWORKS: BannerArtwork[] = [
 export const DEFAULT_SETTINGS: AppSettings = {
   themeId: APP_THEMES[0].id,
   bannerId: 'none',
-  useRelay: true,
+  useRelay: false,
   showSampleLinks: true,
   showDisclaimer: true,
   theaterGlow: true,
@@ -177,13 +175,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 const SETTINGS_STORAGE_KEY = 'streamvault_settings_v3';
 const LEGACY_SETTINGS_KEY = 'streamvault_settings_v2';
-const NATIVE_DIRECT_MIGRATION_KEY = 'streamvault_native_direct_default_v1';
+const DIRECT_DEFAULT_MIGRATION_KEY = 'streamvault_direct_default_v2';
 
 export function loadSavedSettings(): AppSettings {
-  const nativeDirectAvailable = hasNativeStreamRelay();
-  const baseDefaults: AppSettings = nativeDirectAvailable
-    ? { ...DEFAULT_SETTINGS, useRelay: false }
-    : DEFAULT_SETTINGS;
+  const baseDefaults: AppSettings = { ...DEFAULT_SETTINGS, useRelay: false };
 
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
@@ -208,15 +203,11 @@ export function loadSavedSettings(): AppSettings {
           theaterGlow: baseDefaults.theaterGlow,
           defaultPlaybackRate: baseDefaults.defaultPlaybackRate,
         };
-        if (nativeDirectAvailable) {
-          window.localStorage.setItem(NATIVE_DIRECT_MIGRATION_KEY, '1');
-        }
+        window.localStorage.setItem(DIRECT_DEFAULT_MIGRATION_KEY, '1');
         saveSettings(migrated);
         return migrated;
       }
-      if (nativeDirectAvailable) {
-        window.localStorage.setItem(NATIVE_DIRECT_MIGRATION_KEY, '1');
-      }
+      window.localStorage.setItem(DIRECT_DEFAULT_MIGRATION_KEY, '1');
       return baseDefaults;
     }
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
@@ -225,11 +216,11 @@ export function loadSavedSettings(): AppSettings {
     let useRelay =
       typeof parsed.useRelay === 'boolean' ? parsed.useRelay : baseDefaults.useRelay;
 
-    // One-time upgrade: switch existing Android APK installs from Render Relay to native Direct mode.
+    // One-time upgrade: switch existing installs from Relay default to Direct default.
     // Users can still manually toggle Relay back on later and their choice will persist.
-    if (nativeDirectAvailable && !window.localStorage.getItem(NATIVE_DIRECT_MIGRATION_KEY)) {
+    if (!window.localStorage.getItem(DIRECT_DEFAULT_MIGRATION_KEY)) {
       useRelay = false;
-      window.localStorage.setItem(NATIVE_DIRECT_MIGRATION_KEY, '1');
+      window.localStorage.setItem(DIRECT_DEFAULT_MIGRATION_KEY, '1');
     }
 
     const result: AppSettings = {
@@ -249,7 +240,7 @@ export function loadSavedSettings(): AppSettings {
         ? Number(parsed.defaultPlaybackRate)
         : baseDefaults.defaultPlaybackRate,
     };
-    if (nativeDirectAvailable && parsed.useRelay !== useRelay) {
+    if (parsed.useRelay !== useRelay) {
       saveSettings(result);
     }
     return result;

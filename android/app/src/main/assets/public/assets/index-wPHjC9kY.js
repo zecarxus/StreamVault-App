@@ -51670,8 +51670,645 @@ function leagueMatchesSelectedIds(league, selectedIds) {
 	if (selectedIds.has("389") && n.includes("sudamericana")) return true;
 	return false;
 }
+// node_modules/@capacitor/core/dist/index.js
+/*! Capacitor: https://capacitorjs.com/ - MIT License */
+var ExceptionCode;
+(function(ExceptionCode) {
+	/**
+	* API is not implemented.
+	*
+	* This usually means the API can't be used because it is not implemented for
+	* the current platform.
+	*/
+	ExceptionCode["Unimplemented"] = "UNIMPLEMENTED";
+	/**
+	* API is not available.
+	*
+	* This means the API can't be used right now because:
+	*   - it is currently missing a prerequisite, such as network connectivity
+	*   - it requires a particular platform or browser version
+	*/
+	ExceptionCode["Unavailable"] = "UNAVAILABLE";
+})(ExceptionCode || (ExceptionCode = {}));
+var CapacitorException = class extends Error {
+	constructor(message, code, data) {
+		super(message);
+		this.message = message;
+		this.code = code;
+		this.data = data;
+	}
+};
+var getPlatformId = (win) => {
+	var _a, _b;
+	if (win === null || win === void 0 ? void 0 : win.androidBridge) return "android";
+	else if ((_b = (_a = win === null || win === void 0 ? void 0 : win.webkit) === null || _a === void 0 ? void 0 : _a.messageHandlers) === null || _b === void 0 ? void 0 : _b.bridge) return "ios";
+	else return "web";
+};
+var createCapacitor = (win) => {
+	const capCustomPlatform = win.CapacitorCustomPlatform || null;
+	const cap = win.Capacitor || {};
+	const Plugins = cap.Plugins = cap.Plugins || {};
+	const getPlatform = () => {
+		return capCustomPlatform !== null ? capCustomPlatform.name : getPlatformId(win);
+	};
+	const isNativePlatform = () => getPlatform() !== "web";
+	const isPluginAvailable = (pluginName) => {
+		const plugin = registeredPlugins.get(pluginName);
+		if (plugin === null || plugin === void 0 ? void 0 : plugin.platforms.has(getPlatform())) return true;
+		if (getPluginHeader(pluginName)) return true;
+		return false;
+	};
+	const getPluginHeader = (pluginName) => {
+		var _a;
+		return (_a = cap.PluginHeaders) === null || _a === void 0 ? void 0 : _a.find((h) => h.name === pluginName);
+	};
+	const handleError = (err) => win.console.error(err);
+	const registeredPlugins = /* @__PURE__ */ new Map();
+	const registerPlugin = (pluginName, jsImplementations = {}) => {
+		const registeredPlugin = registeredPlugins.get(pluginName);
+		if (registeredPlugin) {
+			console.warn(`Capacitor plugin "${pluginName}" already registered. Cannot register plugins twice.`);
+			return registeredPlugin.proxy;
+		}
+		const platform = getPlatform();
+		const pluginHeader = getPluginHeader(pluginName);
+		let jsImplementation;
+		const loadPluginImplementation = async () => {
+			if (!jsImplementation && platform in jsImplementations) jsImplementation = typeof jsImplementations[platform] === "function" ? jsImplementation = await jsImplementations[platform]() : jsImplementation = jsImplementations[platform];
+			else if (capCustomPlatform !== null && !jsImplementation && "web" in jsImplementations) jsImplementation = typeof jsImplementations["web"] === "function" ? jsImplementation = await jsImplementations["web"]() : jsImplementation = jsImplementations["web"];
+			return jsImplementation;
+		};
+		const createPluginMethod = (impl, prop) => {
+			var _a, _b;
+			if (pluginHeader) {
+				const methodHeader = pluginHeader === null || pluginHeader === void 0 ? void 0 : pluginHeader.methods.find((m) => prop === m.name);
+				if (methodHeader) {
+					if (methodHeader.rtype === "promise") return (options) => cap.nativePromise(pluginName, prop.toString(), options);
+					else return (options, callback) => cap.nativeCallback(pluginName, prop.toString(), options, callback);
+				} else if (impl) return (_a = impl[prop]) === null || _a === void 0 ? void 0 : _a.bind(impl);
+			} else if (impl) return (_b = impl[prop]) === null || _b === void 0 ? void 0 : _b.bind(impl);
+			else throw new CapacitorException(`"${pluginName}" plugin is not implemented on ${platform}`, ExceptionCode.Unimplemented);
+		};
+		const createPluginMethodWrapper = (prop) => {
+			let remove;
+			const wrapper = (...args) => {
+				const p = loadPluginImplementation().then((impl) => {
+					const fn = createPluginMethod(impl, prop);
+					if (fn) {
+						const p = fn(...args);
+						remove = p === null || p === void 0 ? void 0 : p.remove;
+						return p;
+					} else throw new CapacitorException(`"${pluginName}.${prop}()" is not implemented on ${platform}`, ExceptionCode.Unimplemented);
+				});
+				if (prop === "addListener") p.remove = async () => remove();
+				return p;
+			};
+			wrapper.toString = () => `${prop.toString()}() { [capacitor code] }`;
+			Object.defineProperty(wrapper, "name", {
+				value: prop,
+				writable: false,
+				configurable: false
+			});
+			return wrapper;
+		};
+		const addListener = createPluginMethodWrapper("addListener");
+		const removeListener = createPluginMethodWrapper("removeListener");
+		const addListenerNative = (eventName, callback) => {
+			const call = addListener({ eventName }, callback).then((callbackId) => callbackId);
+			const remove = async () => {
+				const callbackId = await call;
+				await removeListener({
+					eventName,
+					callbackId
+				});
+			};
+			const p = new Promise((resolve) => call.then(() => resolve({ remove })));
+			p.remove = async () => {
+				console.warn(`Using addListener() without 'await' is deprecated.`);
+				await remove();
+			};
+			return p;
+		};
+		const proxy = new Proxy({}, { get(_, prop) {
+			switch (prop) {
+				case "$$typeof": return;
+				case "toJSON": return () => ({});
+				case "addListener": return pluginHeader ? addListenerNative : addListener;
+				case "removeListener": return removeListener;
+				default: return createPluginMethodWrapper(prop);
+			}
+		} });
+		Plugins[pluginName] = proxy;
+		registeredPlugins.set(pluginName, {
+			name: pluginName,
+			proxy,
+			platforms: /* @__PURE__ */ new Set([...Object.keys(jsImplementations), ...pluginHeader ? [platform] : []])
+		});
+		return proxy;
+	};
+	if (!cap.convertFileSrc) cap.convertFileSrc = (filePath) => filePath;
+	cap.getPlatform = getPlatform;
+	cap.handleError = handleError;
+	cap.isNativePlatform = isNativePlatform;
+	cap.isPluginAvailable = isPluginAvailable;
+	cap.registerPlugin = registerPlugin;
+	cap.Exception = CapacitorException;
+	cap.DEBUG = !!cap.DEBUG;
+	cap.isLoggingEnabled = !!cap.isLoggingEnabled;
+	return cap;
+};
+var initCapacitorGlobal = (win) => win.Capacitor = createCapacitor(win);
+var Capacitor = /*#__PURE__*/ initCapacitorGlobal(typeof globalThis !== "undefined" ? globalThis : typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : typeof global !== "undefined" ? global : {});
+var registerPlugin = Capacitor.registerPlugin;
+/**
+* Base class web plugins should extend.
+*/
+var WebPlugin = class {
+	constructor() {
+		this.listeners = {};
+		this.retainedEventArguments = {};
+		this.windowListeners = {};
+	}
+	addListener(eventName, listenerFunc) {
+		let firstListener = false;
+		if (!this.listeners[eventName]) {
+			this.listeners[eventName] = [];
+			firstListener = true;
+		}
+		this.listeners[eventName].push(listenerFunc);
+		const windowListener = this.windowListeners[eventName];
+		if (windowListener && !windowListener.registered) this.addWindowListener(windowListener);
+		if (firstListener) this.sendRetainedArgumentsForEvent(eventName);
+		const remove = async () => this.removeListener(eventName, listenerFunc);
+		return Promise.resolve({ remove });
+	}
+	async removeAllListeners() {
+		this.listeners = {};
+		for (const listener in this.windowListeners) this.removeWindowListener(this.windowListeners[listener]);
+		this.windowListeners = {};
+	}
+	notifyListeners(eventName, data, retainUntilConsumed) {
+		const listeners = this.listeners[eventName];
+		if (!listeners) {
+			if (retainUntilConsumed) {
+				let args = this.retainedEventArguments[eventName];
+				if (!args) args = [];
+				args.push(data);
+				this.retainedEventArguments[eventName] = args;
+			}
+			return;
+		}
+		listeners.forEach((listener) => listener(data));
+	}
+	hasListeners(eventName) {
+		var _a;
+		return !!((_a = this.listeners[eventName]) === null || _a === void 0 ? void 0 : _a.length);
+	}
+	registerWindowListener(windowEventName, pluginEventName) {
+		this.windowListeners[pluginEventName] = {
+			registered: false,
+			windowEventName,
+			pluginEventName,
+			handler: (event) => {
+				this.notifyListeners(pluginEventName, event);
+			}
+		};
+	}
+	unimplemented(msg = "not implemented") {
+		return new Capacitor.Exception(msg, ExceptionCode.Unimplemented);
+	}
+	unavailable(msg = "not available") {
+		return new Capacitor.Exception(msg, ExceptionCode.Unavailable);
+	}
+	async removeListener(eventName, listenerFunc) {
+		const listeners = this.listeners[eventName];
+		if (!listeners) return;
+		const index = listeners.indexOf(listenerFunc);
+		if (index !== -1) this.listeners[eventName].splice(index, 1);
+		if (!this.listeners[eventName].length) this.removeWindowListener(this.windowListeners[eventName]);
+	}
+	addWindowListener(handle) {
+		window.addEventListener(handle.windowEventName, handle.handler);
+		handle.registered = true;
+	}
+	removeWindowListener(handle) {
+		if (!handle) return;
+		window.removeEventListener(handle.windowEventName, handle.handler);
+		handle.registered = false;
+	}
+	sendRetainedArgumentsForEvent(eventName) {
+		const args = this.retainedEventArguments[eventName];
+		if (!args) return;
+		delete this.retainedEventArguments[eventName];
+		args.forEach((arg) => {
+			this.notifyListeners(eventName, arg);
+		});
+	}
+};
+/******** END WEB VIEW PLUGIN ********/
+/******** COOKIES PLUGIN ********/
+/**
+* Safely web encode a string value (inspired by js-cookie)
+* @param str The string value to encode
+*/
+var encode = (str) => encodeURIComponent(str).replace(/%(2[346B]|5E|60|7C)/g, decodeURIComponent).replace(/[()]/g, escape);
+/**
+* Safely web decode a string value (inspired by js-cookie)
+* @param str The string value to decode
+*/
+var decode = (str) => str.replace(/(%[\dA-F]{2})+/gi, decodeURIComponent);
+var CapacitorCookiesPluginWeb = class extends WebPlugin {
+	async getCookies() {
+		const cookies = document.cookie;
+		const cookieMap = {};
+		cookies.split(";").forEach((cookie) => {
+			if (cookie.length <= 0) return;
+			let [key, value] = cookie.replace(/=/, "CAP_COOKIE").split("CAP_COOKIE");
+			key = decode(key).trim();
+			value = decode(value).trim();
+			cookieMap[key] = value;
+		});
+		return cookieMap;
+	}
+	async setCookie(options) {
+		try {
+			const encodedKey = encode(options.key);
+			const encodedValue = encode(options.value);
+			const expires = options.expires ? `; expires=${options.expires.replace("expires=", "")}` : "";
+			const path = (options.path || "/").replace("path=", "");
+			const domain = options.url != null && options.url.length > 0 ? `domain=${options.url}` : "";
+			document.cookie = `${encodedKey}=${encodedValue || ""}${expires}; path=${path}; ${domain};`;
+		} catch (error) {
+			return Promise.reject(error);
+		}
+	}
+	async deleteCookie(options) {
+		try {
+			document.cookie = `${options.key}=; Max-Age=0`;
+		} catch (error) {
+			return Promise.reject(error);
+		}
+	}
+	async clearCookies() {
+		try {
+			const cookies = document.cookie.split(";") || [];
+			for (const cookie of cookies) document.cookie = cookie.replace(/^ +/, "").replace(/=.*/, `=;expires=${(/* @__PURE__ */ new Date()).toUTCString()};path=/`);
+		} catch (error) {
+			return Promise.reject(error);
+		}
+	}
+	async clearAllCookies() {
+		try {
+			await this.clearCookies();
+		} catch (error) {
+			return Promise.reject(error);
+		}
+	}
+};
+registerPlugin("CapacitorCookies", { web: () => new CapacitorCookiesPluginWeb() });
+/**
+* Read in a Blob value and return it as a base64 string
+* @param blob The blob value to convert to a base64 string
+*/
+var readBlobAsBase64 = async (blob) => new Promise((resolve, reject) => {
+	const reader = new FileReader();
+	reader.onload = () => {
+		const base64String = reader.result;
+		resolve(base64String.indexOf(",") >= 0 ? base64String.split(",")[1] : base64String);
+	};
+	reader.onerror = (error) => reject(error);
+	reader.readAsDataURL(blob);
+});
+/**
+* Normalize an HttpHeaders map by lowercasing all of the values
+* @param headers The HttpHeaders object to normalize
+*/
+var normalizeHttpHeaders = (headers = {}) => {
+	const originalKeys = Object.keys(headers);
+	return Object.keys(headers).map((k) => k.toLocaleLowerCase()).reduce((acc, key, index) => {
+		acc[key] = headers[originalKeys[index]];
+		return acc;
+	}, {});
+};
+/**
+* Builds a string of url parameters that
+* @param params A map of url parameters
+* @param shouldEncode true if you should encodeURIComponent() the values (true by default)
+*/
+var buildUrlParams = (params, shouldEncode = true) => {
+	if (!params) return null;
+	return Object.entries(params).reduce((accumulator, entry) => {
+		const [key, value] = entry;
+		let encodedValue;
+		let item;
+		if (Array.isArray(value)) {
+			item = "";
+			value.forEach((str) => {
+				encodedValue = shouldEncode ? encodeURIComponent(str) : str;
+				item += `${key}=${encodedValue}&`;
+			});
+			item.slice(0, -1);
+		} else {
+			encodedValue = shouldEncode ? encodeURIComponent(value) : value;
+			item = `${key}=${encodedValue}`;
+		}
+		return `${accumulator}&${item}`;
+	}, "").substr(1);
+};
+/**
+* Build the RequestInit object based on the options passed into the initial request
+* @param options The Http plugin options
+* @param extra Any extra RequestInit values
+*/
+var buildRequestInit = (options, extra = {}) => {
+	const output = Object.assign({
+		method: options.method || "GET",
+		headers: options.headers
+	}, extra);
+	const type = normalizeHttpHeaders(options.headers)["content-type"] || "";
+	if (typeof options.data === "string") output.body = options.data;
+	else if (type.includes("application/x-www-form-urlencoded")) {
+		const params = new URLSearchParams();
+		for (const [key, value] of Object.entries(options.data || {})) params.set(key, value);
+		output.body = params.toString();
+	} else if (type.includes("multipart/form-data") || options.data instanceof FormData) {
+		const form = new FormData();
+		if (options.data instanceof FormData) options.data.forEach((value, key) => {
+			form.append(key, value);
+		});
+		else for (const key of Object.keys(options.data)) form.append(key, options.data[key]);
+		output.body = form;
+		const headers = new Headers(output.headers);
+		headers.delete("content-type");
+		output.headers = headers;
+	} else if (type.includes("application/json") || typeof options.data === "object") output.body = JSON.stringify(options.data);
+	return output;
+};
+var CapacitorHttpPluginWeb = class extends WebPlugin {
+	/**
+	* Perform an Http request given a set of options
+	* @param options Options to build the HTTP request
+	*/
+	async request(options) {
+		const requestInit = buildRequestInit(options, options.webFetchExtra);
+		const urlParams = buildUrlParams(options.params, options.shouldEncodeUrlParams);
+		const url = urlParams ? `${options.url}?${urlParams}` : options.url;
+		const response = await fetch(url, requestInit);
+		const contentType = response.headers.get("content-type") || "";
+		let { responseType = "text" } = response.ok ? options : {};
+		if (contentType.includes("application/json")) responseType = "json";
+		let data;
+		let blob;
+		switch (responseType) {
+			case "arraybuffer":
+			case "blob":
+				blob = await response.blob();
+				data = await readBlobAsBase64(blob);
+				break;
+			case "json":
+				data = await response.json();
+				break;
+			default: data = await response.text();
+		}
+		const headers = {};
+		response.headers.forEach((value, key) => {
+			headers[key] = value;
+		});
+		return {
+			data,
+			headers,
+			status: response.status,
+			url: response.url
+		};
+	}
+	/**
+	* Perform an Http GET request given a set of options
+	* @param options Options to build the HTTP request
+	*/
+	async get(options) {
+		return this.request(Object.assign(Object.assign({}, options), { method: "GET" }));
+	}
+	/**
+	* Perform an Http POST request given a set of options
+	* @param options Options to build the HTTP request
+	*/
+	async post(options) {
+		return this.request(Object.assign(Object.assign({}, options), { method: "POST" }));
+	}
+	/**
+	* Perform an Http PUT request given a set of options
+	* @param options Options to build the HTTP request
+	*/
+	async put(options) {
+		return this.request(Object.assign(Object.assign({}, options), { method: "PUT" }));
+	}
+	/**
+	* Perform an Http PATCH request given a set of options
+	* @param options Options to build the HTTP request
+	*/
+	async patch(options) {
+		return this.request(Object.assign(Object.assign({}, options), { method: "PATCH" }));
+	}
+	/**
+	* Perform an Http DELETE request given a set of options
+	* @param options Options to build the HTTP request
+	*/
+	async delete(options) {
+		return this.request(Object.assign(Object.assign({}, options), { method: "DELETE" }));
+	}
+};
+registerPlugin("CapacitorHttp", { web: () => new CapacitorHttpPluginWeb() });
+/******** END HTTP PLUGIN ********/
+/******** SYSTEM BARS PLUGIN ********/
+/**
+* Available status bar styles.
+*/
+var SystemBarsStyle;
+(function(SystemBarsStyle) {
+	/**
+	* Light system bar content on a dark background.
+	*
+	* @since 8.0.0
+	*/
+	SystemBarsStyle["Dark"] = "DARK";
+	/**
+	* For dark system bar content on a light background.
+	*
+	* @since 8.0.0
+	*/
+	SystemBarsStyle["Light"] = "LIGHT";
+	/**
+	* The style is based on the device appearance or the underlying content.
+	* If the device is using Dark mode, the system bars content will be light.
+	* If the device is using Light mode, the system bars content will be dark.
+	*
+	* @since 8.0.0
+	*/
+	SystemBarsStyle["Default"] = "DEFAULT";
+})(SystemBarsStyle || (SystemBarsStyle = {}));
+/**
+* Available system bar types.
+*/
+var SystemBarType;
+(function(SystemBarType) {
+	/**
+	* The top status bar on both Android and iOS.
+	*
+	* @since 8.0.0
+	*/
+	SystemBarType["StatusBar"] = "StatusBar";
+	/**
+	* The navigation bar (or gesture bar on iOS) on both Android and iOS.
+	*
+	* @since 8.0.0
+	*/
+	SystemBarType["NavigationBar"] = "NavigationBar";
+})(SystemBarType || (SystemBarType = {}));
+var SystemBarsPluginWeb = class extends WebPlugin {
+	async setStyle() {
+		this.unavailable("not available for web");
+	}
+	async setAnimation() {
+		this.unavailable("not available for web");
+	}
+	async show() {
+		this.unavailable("not available for web");
+	}
+	async hide() {
+		this.unavailable("not available for web");
+	}
+};
+registerPlugin("SystemBars", { web: () => new SystemBarsPluginWeb() });
+// src/utils/nativeBridge.ts
+var StreamVaultNative = registerPlugin("StreamVaultNative");
+var cachedRelayBaseUrl = "";
+var startRelayPromise = null;
+function isNativeAndroidApp() {
+	try {
+		return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
+	} catch {
+		return false;
+	}
+}
+function hasNativeStreamRelay() {
+	try {
+		return isNativeAndroidApp() && Capacitor.isPluginAvailable("StreamVaultNative");
+	} catch {
+		return false;
+	}
+}
+/**
+* Deterministic positive 31-bit integer notification ID derived from a string key
+* so repeat alerts for the same match/message update cleanly instead of spamming.
+*/
+function hashNotificationId(key) {
+	let hash = 0x811c9dc5;
+	for (let i = 0; i < key.length; i += 1) {
+		hash ^= key.charCodeAt(i);
+		hash = Math.imul(hash, 16777619);
+	}
+	return hash & 0x7fffffff || 1;
+}
+async function ensureNativeRelayStarted() {
+	if (!hasNativeStreamRelay()) return null;
+	if (cachedRelayBaseUrl) try {
+		const status = await StreamVaultNative.getRelayStatus();
+		if (status.running && status.baseUrl) {
+			cachedRelayBaseUrl = status.baseUrl;
+			return status;
+		}
+	} catch {
+		cachedRelayBaseUrl = "";
+	}
+	if (!startRelayPromise) startRelayPromise = StreamVaultNative.startRelay().then((status) => {
+		if (status.running && status.baseUrl) {
+			cachedRelayBaseUrl = status.baseUrl;
+			return status;
+		}
+		return null;
+	}).catch(() => null).finally(() => {
+		startRelayPromise = null;
+	});
+	return startRelayPromise;
+}
+async function buildNativeRelayUrl(options) {
+	if (!hasNativeStreamRelay()) return null;
+	try {
+		const res = await StreamVaultNative.buildRelayUrl(options);
+		if (res?.relayUrl) return res.relayUrl;
+	} catch {
+		cachedRelayBaseUrl = "";
+		if (!(await ensureNativeRelayStarted())?.baseUrl) return null;
+		try {
+			return (await StreamVaultNative.buildRelayUrl(options))?.relayUrl || null;
+		} catch {
+			return null;
+		}
+	}
+	return null;
+}
+async function getNativeNotificationPermission() {
+	if (!hasNativeStreamRelay()) return "unsupported";
+	try {
+		return (await StreamVaultNative.getNotificationPermission()).permission || "default";
+	} catch {
+		return "unsupported";
+	}
+}
+async function requestNativeNotificationPermission() {
+	if (!hasNativeStreamRelay()) return "unsupported";
+	try {
+		return (await StreamVaultNative.requestNotificationPermission()).permission || "default";
+	} catch {
+		return "denied";
+	}
+}
+async function showNativeNotification(options) {
+	if (!hasNativeStreamRelay()) return false;
+	try {
+		const res = await StreamVaultNative.showNotification({
+			id: hashNotificationId(options.key),
+			title: options.title,
+			body: options.body,
+			channel: options.channel || "streamvault_alerts",
+			payload: options.payload
+		});
+		return Boolean(res?.shown);
+	} catch {
+		return false;
+	}
+}
+async function scheduleNativeNotification(options) {
+	if (!hasNativeStreamRelay()) return false;
+	try {
+		const res = await StreamVaultNative.scheduleNotification({
+			id: hashNotificationId(options.key),
+			title: options.title,
+			body: options.body,
+			triggerAtMs: options.triggerAtMs,
+			channel: options.channel || "streamvault_matches",
+			payload: options.payload
+		});
+		return Boolean(res?.scheduled);
+	} catch {
+		return false;
+	}
+}
+async function addNativeNotificationTapListener(callback) {
+	if (!hasNativeStreamRelay()) return null;
+	try {
+		const handle = await StreamVaultNative.addListener("notificationTap", (event) => {
+			if (event?.payload) callback(event.payload);
+		});
+		return () => {
+			handle.remove();
+		};
+	} catch {
+		return null;
+	}
+}
 // src/components/RustPreferencesDrawer.tsx
-function RustPreferencesDrawer({ open, preferences, browserPermission, onRequestBrowserPermission, onUpdate, onClose }) {
+function RustPreferencesDrawer({ open, preferences, browserPermission, onRequestBrowserPermission, onSendTestNotification, onUpdate, onClose }) {
 	(0, import_react.useEffect)(() => {
 		if (!open) return;
 		const onKeyDown = (e) => {
@@ -51834,7 +52471,17 @@ function RustPreferencesDrawer({ open, preferences, browserPermission, onRequest
 									type: "button",
 									onClick: onRequestBrowserPermission,
 									className: "mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#A855F7]/60 bg-[#A855F7]/15 px-3 py-1.5 text-xs font-semibold text-purple-200 transition hover:bg-[#A855F7]/25",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Allow browser notifications" })]
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: hasNativeStreamRelay() ? "Allow phone notifications" : "Allow browser notifications" })]
+								}),
+								preferences.kickoffReminder !== "off" && browserPermission === "denied" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "mt-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200",
+									children: "Notifications are blocked in device settings. In-app alerts still appear while StreamVault is open."
+								}),
+								preferences.kickoffReminder !== "off" && (browserPermission === "granted" || browserPermission === "unsupported") && onSendTestNotification && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: onSendTestNotification,
+									className: "mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Send test notification" })]
 								})
 							]
 						}),
@@ -86989,643 +87636,6 @@ async function generateQrCodeDataUrl(targetUrl) {
 		}
 	});
 }
-// node_modules/@capacitor/core/dist/index.js
-/*! Capacitor: https://capacitorjs.com/ - MIT License */
-var ExceptionCode;
-(function(ExceptionCode) {
-	/**
-	* API is not implemented.
-	*
-	* This usually means the API can't be used because it is not implemented for
-	* the current platform.
-	*/
-	ExceptionCode["Unimplemented"] = "UNIMPLEMENTED";
-	/**
-	* API is not available.
-	*
-	* This means the API can't be used right now because:
-	*   - it is currently missing a prerequisite, such as network connectivity
-	*   - it requires a particular platform or browser version
-	*/
-	ExceptionCode["Unavailable"] = "UNAVAILABLE";
-})(ExceptionCode || (ExceptionCode = {}));
-var CapacitorException = class extends Error {
-	constructor(message, code, data) {
-		super(message);
-		this.message = message;
-		this.code = code;
-		this.data = data;
-	}
-};
-var getPlatformId = (win) => {
-	var _a, _b;
-	if (win === null || win === void 0 ? void 0 : win.androidBridge) return "android";
-	else if ((_b = (_a = win === null || win === void 0 ? void 0 : win.webkit) === null || _a === void 0 ? void 0 : _a.messageHandlers) === null || _b === void 0 ? void 0 : _b.bridge) return "ios";
-	else return "web";
-};
-var createCapacitor = (win) => {
-	const capCustomPlatform = win.CapacitorCustomPlatform || null;
-	const cap = win.Capacitor || {};
-	const Plugins = cap.Plugins = cap.Plugins || {};
-	const getPlatform = () => {
-		return capCustomPlatform !== null ? capCustomPlatform.name : getPlatformId(win);
-	};
-	const isNativePlatform = () => getPlatform() !== "web";
-	const isPluginAvailable = (pluginName) => {
-		const plugin = registeredPlugins.get(pluginName);
-		if (plugin === null || plugin === void 0 ? void 0 : plugin.platforms.has(getPlatform())) return true;
-		if (getPluginHeader(pluginName)) return true;
-		return false;
-	};
-	const getPluginHeader = (pluginName) => {
-		var _a;
-		return (_a = cap.PluginHeaders) === null || _a === void 0 ? void 0 : _a.find((h) => h.name === pluginName);
-	};
-	const handleError = (err) => win.console.error(err);
-	const registeredPlugins = /* @__PURE__ */ new Map();
-	const registerPlugin = (pluginName, jsImplementations = {}) => {
-		const registeredPlugin = registeredPlugins.get(pluginName);
-		if (registeredPlugin) {
-			console.warn(`Capacitor plugin "${pluginName}" already registered. Cannot register plugins twice.`);
-			return registeredPlugin.proxy;
-		}
-		const platform = getPlatform();
-		const pluginHeader = getPluginHeader(pluginName);
-		let jsImplementation;
-		const loadPluginImplementation = async () => {
-			if (!jsImplementation && platform in jsImplementations) jsImplementation = typeof jsImplementations[platform] === "function" ? jsImplementation = await jsImplementations[platform]() : jsImplementation = jsImplementations[platform];
-			else if (capCustomPlatform !== null && !jsImplementation && "web" in jsImplementations) jsImplementation = typeof jsImplementations["web"] === "function" ? jsImplementation = await jsImplementations["web"]() : jsImplementation = jsImplementations["web"];
-			return jsImplementation;
-		};
-		const createPluginMethod = (impl, prop) => {
-			var _a, _b;
-			if (pluginHeader) {
-				const methodHeader = pluginHeader === null || pluginHeader === void 0 ? void 0 : pluginHeader.methods.find((m) => prop === m.name);
-				if (methodHeader) {
-					if (methodHeader.rtype === "promise") return (options) => cap.nativePromise(pluginName, prop.toString(), options);
-					else return (options, callback) => cap.nativeCallback(pluginName, prop.toString(), options, callback);
-				} else if (impl) return (_a = impl[prop]) === null || _a === void 0 ? void 0 : _a.bind(impl);
-			} else if (impl) return (_b = impl[prop]) === null || _b === void 0 ? void 0 : _b.bind(impl);
-			else throw new CapacitorException(`"${pluginName}" plugin is not implemented on ${platform}`, ExceptionCode.Unimplemented);
-		};
-		const createPluginMethodWrapper = (prop) => {
-			let remove;
-			const wrapper = (...args) => {
-				const p = loadPluginImplementation().then((impl) => {
-					const fn = createPluginMethod(impl, prop);
-					if (fn) {
-						const p = fn(...args);
-						remove = p === null || p === void 0 ? void 0 : p.remove;
-						return p;
-					} else throw new CapacitorException(`"${pluginName}.${prop}()" is not implemented on ${platform}`, ExceptionCode.Unimplemented);
-				});
-				if (prop === "addListener") p.remove = async () => remove();
-				return p;
-			};
-			wrapper.toString = () => `${prop.toString()}() { [capacitor code] }`;
-			Object.defineProperty(wrapper, "name", {
-				value: prop,
-				writable: false,
-				configurable: false
-			});
-			return wrapper;
-		};
-		const addListener = createPluginMethodWrapper("addListener");
-		const removeListener = createPluginMethodWrapper("removeListener");
-		const addListenerNative = (eventName, callback) => {
-			const call = addListener({ eventName }, callback).then((callbackId) => callbackId);
-			const remove = async () => {
-				const callbackId = await call;
-				await removeListener({
-					eventName,
-					callbackId
-				});
-			};
-			const p = new Promise((resolve) => call.then(() => resolve({ remove })));
-			p.remove = async () => {
-				console.warn(`Using addListener() without 'await' is deprecated.`);
-				await remove();
-			};
-			return p;
-		};
-		const proxy = new Proxy({}, { get(_, prop) {
-			switch (prop) {
-				case "$$typeof": return;
-				case "toJSON": return () => ({});
-				case "addListener": return pluginHeader ? addListenerNative : addListener;
-				case "removeListener": return removeListener;
-				default: return createPluginMethodWrapper(prop);
-			}
-		} });
-		Plugins[pluginName] = proxy;
-		registeredPlugins.set(pluginName, {
-			name: pluginName,
-			proxy,
-			platforms: /* @__PURE__ */ new Set([...Object.keys(jsImplementations), ...pluginHeader ? [platform] : []])
-		});
-		return proxy;
-	};
-	if (!cap.convertFileSrc) cap.convertFileSrc = (filePath) => filePath;
-	cap.getPlatform = getPlatform;
-	cap.handleError = handleError;
-	cap.isNativePlatform = isNativePlatform;
-	cap.isPluginAvailable = isPluginAvailable;
-	cap.registerPlugin = registerPlugin;
-	cap.Exception = CapacitorException;
-	cap.DEBUG = !!cap.DEBUG;
-	cap.isLoggingEnabled = !!cap.isLoggingEnabled;
-	return cap;
-};
-var initCapacitorGlobal = (win) => win.Capacitor = createCapacitor(win);
-var Capacitor = /*#__PURE__*/ initCapacitorGlobal(typeof globalThis !== "undefined" ? globalThis : typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : typeof global !== "undefined" ? global : {});
-var registerPlugin = Capacitor.registerPlugin;
-/**
-* Base class web plugins should extend.
-*/
-var WebPlugin = class {
-	constructor() {
-		this.listeners = {};
-		this.retainedEventArguments = {};
-		this.windowListeners = {};
-	}
-	addListener(eventName, listenerFunc) {
-		let firstListener = false;
-		if (!this.listeners[eventName]) {
-			this.listeners[eventName] = [];
-			firstListener = true;
-		}
-		this.listeners[eventName].push(listenerFunc);
-		const windowListener = this.windowListeners[eventName];
-		if (windowListener && !windowListener.registered) this.addWindowListener(windowListener);
-		if (firstListener) this.sendRetainedArgumentsForEvent(eventName);
-		const remove = async () => this.removeListener(eventName, listenerFunc);
-		return Promise.resolve({ remove });
-	}
-	async removeAllListeners() {
-		this.listeners = {};
-		for (const listener in this.windowListeners) this.removeWindowListener(this.windowListeners[listener]);
-		this.windowListeners = {};
-	}
-	notifyListeners(eventName, data, retainUntilConsumed) {
-		const listeners = this.listeners[eventName];
-		if (!listeners) {
-			if (retainUntilConsumed) {
-				let args = this.retainedEventArguments[eventName];
-				if (!args) args = [];
-				args.push(data);
-				this.retainedEventArguments[eventName] = args;
-			}
-			return;
-		}
-		listeners.forEach((listener) => listener(data));
-	}
-	hasListeners(eventName) {
-		var _a;
-		return !!((_a = this.listeners[eventName]) === null || _a === void 0 ? void 0 : _a.length);
-	}
-	registerWindowListener(windowEventName, pluginEventName) {
-		this.windowListeners[pluginEventName] = {
-			registered: false,
-			windowEventName,
-			pluginEventName,
-			handler: (event) => {
-				this.notifyListeners(pluginEventName, event);
-			}
-		};
-	}
-	unimplemented(msg = "not implemented") {
-		return new Capacitor.Exception(msg, ExceptionCode.Unimplemented);
-	}
-	unavailable(msg = "not available") {
-		return new Capacitor.Exception(msg, ExceptionCode.Unavailable);
-	}
-	async removeListener(eventName, listenerFunc) {
-		const listeners = this.listeners[eventName];
-		if (!listeners) return;
-		const index = listeners.indexOf(listenerFunc);
-		if (index !== -1) this.listeners[eventName].splice(index, 1);
-		if (!this.listeners[eventName].length) this.removeWindowListener(this.windowListeners[eventName]);
-	}
-	addWindowListener(handle) {
-		window.addEventListener(handle.windowEventName, handle.handler);
-		handle.registered = true;
-	}
-	removeWindowListener(handle) {
-		if (!handle) return;
-		window.removeEventListener(handle.windowEventName, handle.handler);
-		handle.registered = false;
-	}
-	sendRetainedArgumentsForEvent(eventName) {
-		const args = this.retainedEventArguments[eventName];
-		if (!args) return;
-		delete this.retainedEventArguments[eventName];
-		args.forEach((arg) => {
-			this.notifyListeners(eventName, arg);
-		});
-	}
-};
-/******** END WEB VIEW PLUGIN ********/
-/******** COOKIES PLUGIN ********/
-/**
-* Safely web encode a string value (inspired by js-cookie)
-* @param str The string value to encode
-*/
-var encode = (str) => encodeURIComponent(str).replace(/%(2[346B]|5E|60|7C)/g, decodeURIComponent).replace(/[()]/g, escape);
-/**
-* Safely web decode a string value (inspired by js-cookie)
-* @param str The string value to decode
-*/
-var decode = (str) => str.replace(/(%[\dA-F]{2})+/gi, decodeURIComponent);
-var CapacitorCookiesPluginWeb = class extends WebPlugin {
-	async getCookies() {
-		const cookies = document.cookie;
-		const cookieMap = {};
-		cookies.split(";").forEach((cookie) => {
-			if (cookie.length <= 0) return;
-			let [key, value] = cookie.replace(/=/, "CAP_COOKIE").split("CAP_COOKIE");
-			key = decode(key).trim();
-			value = decode(value).trim();
-			cookieMap[key] = value;
-		});
-		return cookieMap;
-	}
-	async setCookie(options) {
-		try {
-			const encodedKey = encode(options.key);
-			const encodedValue = encode(options.value);
-			const expires = options.expires ? `; expires=${options.expires.replace("expires=", "")}` : "";
-			const path = (options.path || "/").replace("path=", "");
-			const domain = options.url != null && options.url.length > 0 ? `domain=${options.url}` : "";
-			document.cookie = `${encodedKey}=${encodedValue || ""}${expires}; path=${path}; ${domain};`;
-		} catch (error) {
-			return Promise.reject(error);
-		}
-	}
-	async deleteCookie(options) {
-		try {
-			document.cookie = `${options.key}=; Max-Age=0`;
-		} catch (error) {
-			return Promise.reject(error);
-		}
-	}
-	async clearCookies() {
-		try {
-			const cookies = document.cookie.split(";") || [];
-			for (const cookie of cookies) document.cookie = cookie.replace(/^ +/, "").replace(/=.*/, `=;expires=${(/* @__PURE__ */ new Date()).toUTCString()};path=/`);
-		} catch (error) {
-			return Promise.reject(error);
-		}
-	}
-	async clearAllCookies() {
-		try {
-			await this.clearCookies();
-		} catch (error) {
-			return Promise.reject(error);
-		}
-	}
-};
-registerPlugin("CapacitorCookies", { web: () => new CapacitorCookiesPluginWeb() });
-/**
-* Read in a Blob value and return it as a base64 string
-* @param blob The blob value to convert to a base64 string
-*/
-var readBlobAsBase64 = async (blob) => new Promise((resolve, reject) => {
-	const reader = new FileReader();
-	reader.onload = () => {
-		const base64String = reader.result;
-		resolve(base64String.indexOf(",") >= 0 ? base64String.split(",")[1] : base64String);
-	};
-	reader.onerror = (error) => reject(error);
-	reader.readAsDataURL(blob);
-});
-/**
-* Normalize an HttpHeaders map by lowercasing all of the values
-* @param headers The HttpHeaders object to normalize
-*/
-var normalizeHttpHeaders = (headers = {}) => {
-	const originalKeys = Object.keys(headers);
-	return Object.keys(headers).map((k) => k.toLocaleLowerCase()).reduce((acc, key, index) => {
-		acc[key] = headers[originalKeys[index]];
-		return acc;
-	}, {});
-};
-/**
-* Builds a string of url parameters that
-* @param params A map of url parameters
-* @param shouldEncode true if you should encodeURIComponent() the values (true by default)
-*/
-var buildUrlParams = (params, shouldEncode = true) => {
-	if (!params) return null;
-	return Object.entries(params).reduce((accumulator, entry) => {
-		const [key, value] = entry;
-		let encodedValue;
-		let item;
-		if (Array.isArray(value)) {
-			item = "";
-			value.forEach((str) => {
-				encodedValue = shouldEncode ? encodeURIComponent(str) : str;
-				item += `${key}=${encodedValue}&`;
-			});
-			item.slice(0, -1);
-		} else {
-			encodedValue = shouldEncode ? encodeURIComponent(value) : value;
-			item = `${key}=${encodedValue}`;
-		}
-		return `${accumulator}&${item}`;
-	}, "").substr(1);
-};
-/**
-* Build the RequestInit object based on the options passed into the initial request
-* @param options The Http plugin options
-* @param extra Any extra RequestInit values
-*/
-var buildRequestInit = (options, extra = {}) => {
-	const output = Object.assign({
-		method: options.method || "GET",
-		headers: options.headers
-	}, extra);
-	const type = normalizeHttpHeaders(options.headers)["content-type"] || "";
-	if (typeof options.data === "string") output.body = options.data;
-	else if (type.includes("application/x-www-form-urlencoded")) {
-		const params = new URLSearchParams();
-		for (const [key, value] of Object.entries(options.data || {})) params.set(key, value);
-		output.body = params.toString();
-	} else if (type.includes("multipart/form-data") || options.data instanceof FormData) {
-		const form = new FormData();
-		if (options.data instanceof FormData) options.data.forEach((value, key) => {
-			form.append(key, value);
-		});
-		else for (const key of Object.keys(options.data)) form.append(key, options.data[key]);
-		output.body = form;
-		const headers = new Headers(output.headers);
-		headers.delete("content-type");
-		output.headers = headers;
-	} else if (type.includes("application/json") || typeof options.data === "object") output.body = JSON.stringify(options.data);
-	return output;
-};
-var CapacitorHttpPluginWeb = class extends WebPlugin {
-	/**
-	* Perform an Http request given a set of options
-	* @param options Options to build the HTTP request
-	*/
-	async request(options) {
-		const requestInit = buildRequestInit(options, options.webFetchExtra);
-		const urlParams = buildUrlParams(options.params, options.shouldEncodeUrlParams);
-		const url = urlParams ? `${options.url}?${urlParams}` : options.url;
-		const response = await fetch(url, requestInit);
-		const contentType = response.headers.get("content-type") || "";
-		let { responseType = "text" } = response.ok ? options : {};
-		if (contentType.includes("application/json")) responseType = "json";
-		let data;
-		let blob;
-		switch (responseType) {
-			case "arraybuffer":
-			case "blob":
-				blob = await response.blob();
-				data = await readBlobAsBase64(blob);
-				break;
-			case "json":
-				data = await response.json();
-				break;
-			default: data = await response.text();
-		}
-		const headers = {};
-		response.headers.forEach((value, key) => {
-			headers[key] = value;
-		});
-		return {
-			data,
-			headers,
-			status: response.status,
-			url: response.url
-		};
-	}
-	/**
-	* Perform an Http GET request given a set of options
-	* @param options Options to build the HTTP request
-	*/
-	async get(options) {
-		return this.request(Object.assign(Object.assign({}, options), { method: "GET" }));
-	}
-	/**
-	* Perform an Http POST request given a set of options
-	* @param options Options to build the HTTP request
-	*/
-	async post(options) {
-		return this.request(Object.assign(Object.assign({}, options), { method: "POST" }));
-	}
-	/**
-	* Perform an Http PUT request given a set of options
-	* @param options Options to build the HTTP request
-	*/
-	async put(options) {
-		return this.request(Object.assign(Object.assign({}, options), { method: "PUT" }));
-	}
-	/**
-	* Perform an Http PATCH request given a set of options
-	* @param options Options to build the HTTP request
-	*/
-	async patch(options) {
-		return this.request(Object.assign(Object.assign({}, options), { method: "PATCH" }));
-	}
-	/**
-	* Perform an Http DELETE request given a set of options
-	* @param options Options to build the HTTP request
-	*/
-	async delete(options) {
-		return this.request(Object.assign(Object.assign({}, options), { method: "DELETE" }));
-	}
-};
-registerPlugin("CapacitorHttp", { web: () => new CapacitorHttpPluginWeb() });
-/******** END HTTP PLUGIN ********/
-/******** SYSTEM BARS PLUGIN ********/
-/**
-* Available status bar styles.
-*/
-var SystemBarsStyle;
-(function(SystemBarsStyle) {
-	/**
-	* Light system bar content on a dark background.
-	*
-	* @since 8.0.0
-	*/
-	SystemBarsStyle["Dark"] = "DARK";
-	/**
-	* For dark system bar content on a light background.
-	*
-	* @since 8.0.0
-	*/
-	SystemBarsStyle["Light"] = "LIGHT";
-	/**
-	* The style is based on the device appearance or the underlying content.
-	* If the device is using Dark mode, the system bars content will be light.
-	* If the device is using Light mode, the system bars content will be dark.
-	*
-	* @since 8.0.0
-	*/
-	SystemBarsStyle["Default"] = "DEFAULT";
-})(SystemBarsStyle || (SystemBarsStyle = {}));
-/**
-* Available system bar types.
-*/
-var SystemBarType;
-(function(SystemBarType) {
-	/**
-	* The top status bar on both Android and iOS.
-	*
-	* @since 8.0.0
-	*/
-	SystemBarType["StatusBar"] = "StatusBar";
-	/**
-	* The navigation bar (or gesture bar on iOS) on both Android and iOS.
-	*
-	* @since 8.0.0
-	*/
-	SystemBarType["NavigationBar"] = "NavigationBar";
-})(SystemBarType || (SystemBarType = {}));
-var SystemBarsPluginWeb = class extends WebPlugin {
-	async setStyle() {
-		this.unavailable("not available for web");
-	}
-	async setAnimation() {
-		this.unavailable("not available for web");
-	}
-	async show() {
-		this.unavailable("not available for web");
-	}
-	async hide() {
-		this.unavailable("not available for web");
-	}
-};
-registerPlugin("SystemBars", { web: () => new SystemBarsPluginWeb() });
-// src/utils/nativeBridge.ts
-var StreamVaultNative = registerPlugin("StreamVaultNative");
-var cachedRelayBaseUrl = "";
-var startRelayPromise = null;
-function isNativeAndroidApp() {
-	try {
-		return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
-	} catch {
-		return false;
-	}
-}
-function hasNativeStreamRelay() {
-	try {
-		return isNativeAndroidApp() && Capacitor.isPluginAvailable("StreamVaultNative");
-	} catch {
-		return false;
-	}
-}
-/**
-* Deterministic positive 31-bit integer notification ID derived from a string key
-* so repeat alerts for the same match/message update cleanly instead of spamming.
-*/
-function hashNotificationId(key) {
-	let hash = 0x811c9dc5;
-	for (let i = 0; i < key.length; i += 1) {
-		hash ^= key.charCodeAt(i);
-		hash = Math.imul(hash, 16777619);
-	}
-	return hash & 0x7fffffff || 1;
-}
-async function ensureNativeRelayStarted() {
-	if (!hasNativeStreamRelay()) return null;
-	if (cachedRelayBaseUrl) try {
-		const status = await StreamVaultNative.getRelayStatus();
-		if (status.running && status.baseUrl) {
-			cachedRelayBaseUrl = status.baseUrl;
-			return status;
-		}
-	} catch {
-		cachedRelayBaseUrl = "";
-	}
-	if (!startRelayPromise) startRelayPromise = StreamVaultNative.startRelay().then((status) => {
-		if (status.running && status.baseUrl) {
-			cachedRelayBaseUrl = status.baseUrl;
-			return status;
-		}
-		return null;
-	}).catch(() => null).finally(() => {
-		startRelayPromise = null;
-	});
-	return startRelayPromise;
-}
-async function buildNativeRelayUrl(options) {
-	if (!hasNativeStreamRelay()) return null;
-	try {
-		const res = await StreamVaultNative.buildRelayUrl(options);
-		if (res?.relayUrl) return res.relayUrl;
-	} catch {
-		cachedRelayBaseUrl = "";
-		if (!(await ensureNativeRelayStarted())?.baseUrl) return null;
-		try {
-			return (await StreamVaultNative.buildRelayUrl(options))?.relayUrl || null;
-		} catch {
-			return null;
-		}
-	}
-	return null;
-}
-async function getNativeNotificationPermission() {
-	if (!hasNativeStreamRelay()) return "unsupported";
-	try {
-		return (await StreamVaultNative.getNotificationPermission()).permission || "default";
-	} catch {
-		return "unsupported";
-	}
-}
-async function requestNativeNotificationPermission() {
-	if (!hasNativeStreamRelay()) return "unsupported";
-	try {
-		return (await StreamVaultNative.requestNotificationPermission()).permission || "default";
-	} catch {
-		return "denied";
-	}
-}
-async function showNativeNotification(options) {
-	if (!hasNativeStreamRelay()) return false;
-	try {
-		const res = await StreamVaultNative.showNotification({
-			id: hashNotificationId(options.key),
-			title: options.title,
-			body: options.body,
-			channel: options.channel || "streamvault_alerts",
-			payload: options.payload
-		});
-		return Boolean(res?.shown);
-	} catch {
-		return false;
-	}
-}
-async function scheduleNativeNotification(options) {
-	if (!hasNativeStreamRelay()) return false;
-	try {
-		const res = await StreamVaultNative.scheduleNotification({
-			id: hashNotificationId(options.key),
-			title: options.title,
-			body: options.body,
-			triggerAtMs: options.triggerAtMs,
-			channel: options.channel || "streamvault_matches",
-			payload: options.payload
-		});
-		return Boolean(res?.scheduled);
-	} catch {
-		return false;
-	}
-}
-async function addNativeNotificationTapListener(callback) {
-	if (!hasNativeStreamRelay()) return null;
-	try {
-		const handle = await StreamVaultNative.addListener("notificationTap", (event) => {
-			if (event?.payload) callback(event.payload);
-		});
-		return () => {
-			handle.remove();
-		};
-	} catch {
-		return null;
-	}
-}
 // src/components/VideoTheater.tsx
 var PLAYBACK_RATES = [
 	.75,
@@ -88956,7 +88966,7 @@ function buildDirectStreamVideo(stream, rawUrl) {
 		host
 	};
 }
-function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRelay, onOpenCast, onVideoElementReady, onRecordHistory, onOpenInExtractor, onOpenHistory, onShareMovieToChat, favoriteTeams, onToggleFavoriteTeam, rustPreferences, onUpdateRustPreferences, browserPermission, onRequestBrowserPermission, externalPlayRequest, externalRustMatchRequest }) {
+function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRelay, onOpenCast, onVideoElementReady, onRecordHistory, onOpenInExtractor, onOpenHistory, onShareMovieToChat, favoriteTeams, onToggleFavoriteTeam, rustPreferences, onUpdateRustPreferences, browserPermission, onRequestBrowserPermission, onSendTestNotification, externalPlayRequest, externalRustMatchRequest }) {
 	const [source, setSource] = (0, import_react.useState)("horizon");
 	const [activeFilter, setActiveFilter] = (0, import_react.useState)(DEFAULT_FILTER);
 	const [searchInput, setSearchInput] = (0, import_react.useState)("");
@@ -89355,7 +89365,7 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 												}),
 												browserPermission === "denied" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 													className: "flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200",
-													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BellOff, { className: "h-3 w-3 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "In-app alerts only (browser blocked)" })]
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BellOff, { className: "h-3 w-3 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "In-app alerts only (notifications blocked)" })]
 												}),
 												favoriteTeams.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 													className: "flex flex-wrap gap-1.5",
@@ -90068,6 +90078,7 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 					preferences: rustPreferences,
 					browserPermission,
 					onRequestBrowserPermission,
+					onSendTestNotification,
 					onUpdate: onUpdateRustPreferences,
 					onClose: () => setPrefsOpen(false)
 				})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
@@ -92582,9 +92593,12 @@ function formatNotifTime(ms) {
 		day: "numeric"
 	});
 }
-function NotificationBell({ notifications, unreadCount, browserPermission, favoriteTeamsCount, onRequestBrowserPermission, onSelectNotification, onMarkAllRead, onClearAll }) {
+function NotificationBell({ notifications, unreadCount, browserPermission, favoriteTeamsCount, onRequestBrowserPermission, onSyncPermission, onSendTestNotification, onSelectNotification, onMarkAllRead, onClearAll }) {
 	const [open, setOpen] = (0, import_react.useState)(false);
 	const panelRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		if (open) onSyncPermission?.();
+	}, [open, onSyncPermission]);
 	(0, import_react.useEffect)(() => {
 		if (!open) return;
 		const onPointerDown = (e) => {
@@ -92646,19 +92660,30 @@ function NotificationBell({ notifications, unreadCount, browserPermission, favor
 						})]
 					})]
 				}),
-				browserPermission !== "granted" && browserPermission !== "unsupported" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				browserPermission !== "granted" && browserPermission !== "unsupported" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "flex items-center justify-between gap-2 border-b border-[var(--sv-border)] bg-[var(--sv-bg)]/60 px-4 py-2.5",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "flex min-w-0 items-center gap-2 text-[11px] text-[var(--sv-muted)]",
 						children: [browserPermission === "denied" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BellOff, { className: "h-3.5 w-3.5 shrink-0 text-amber-400" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { className: "h-3.5 w-3.5 shrink-0 text-[var(--sv-accent)]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "truncate",
-							children: browserPermission === "denied" ? "Alerts blocked in browser settings" : "Get device alerts when teams play"
+							children: browserPermission === "denied" ? "Alerts blocked in device settings" : hasNativeStreamRelay() ? "Enable phone alerts for matches & chats" : "Get device alerts when teams play"
 						})]
 					}), browserPermission === "default" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: onRequestBrowserPermission,
 						className: "shrink-0 rounded-lg bg-[var(--sv-accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--sv-accent-fg)] transition hover:opacity-90",
 						children: "Enable"
+					})]
+				}) : onSendTestNotification && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center justify-between gap-2 border-b border-[var(--sv-border)] bg-[var(--sv-bg)]/60 px-4 py-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "truncate text-[11px] text-[var(--sv-muted)]",
+						children: browserPermission === "granted" ? hasNativeStreamRelay() ? "Phone alerts are enabled" : "Device alerts are enabled" : "In-app alerts are active"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: onSendTestNotification,
+						className: "shrink-0 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--sv-text)] transition hover:border-[var(--sv-accent)]",
+						children: "Send test"
 					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -92681,6 +92706,7 @@ function NotificationBell({ notifications, unreadCount, browserPermission, favor
 						children: notifications.map((item) => {
 							const isMessage = item.kind === "message";
 							const isLive = item.kind === "match-live";
+							const isSystem = item.kind === "system";
 							return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
 								onClick: () => {
@@ -92690,13 +92716,13 @@ function NotificationBell({ notifications, unreadCount, browserPermission, favor
 								className: `flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-[var(--sv-bg)]/80 ${item.read ? "opacity-75" : "bg-[var(--sv-accent-soft)]/25"}`,
 								children: [
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: `mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${isMessage ? "border-sky-500/40 bg-sky-500/15 text-sky-300" : isLive ? "border-red-500/50 bg-red-500/15 text-red-300" : "border-purple-500/40 bg-purple-500/15 text-purple-300"}`,
+										className: `mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${isMessage ? "border-sky-500/40 bg-sky-500/15 text-sky-300" : isLive ? "border-red-500/50 bg-red-500/15 text-red-300" : isSystem ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300" : "border-purple-500/40 bg-purple-500/15 text-purple-300"}`,
 										children: item.iconUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
 											src: item.iconUrl,
 											alt: "",
 											referrerPolicy: "no-referrer",
 											className: "h-5 w-5 rounded-full object-contain"
-										}) : isMessage ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageSquare, { className: "h-3.5 w-3.5" }) : isLive ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Radio, { className: "h-3.5 w-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "h-3.5 w-3.5" })
+										}) : isMessage ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageSquare, { className: "h-3.5 w-3.5" }) : isLive ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Radio, { className: "h-3.5 w-3.5" }) : isSystem ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { className: "h-3.5 w-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "h-3.5 w-3.5" })
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "min-w-0 flex-1",
@@ -92732,20 +92758,21 @@ function NotificationToasts({ toasts, onOpen, onDismiss }) {
 		children: toasts.slice(0, 3).map((item) => {
 			const isMessage = item.kind === "message";
 			const isLive = item.kind === "match-live";
+			const isSystem = item.kind === "system";
 			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: `pointer-events-auto flex items-start gap-3 rounded-2xl border p-3.5 shadow-2xl backdrop-blur-md transition ${isLive ? "border-red-500/50 bg-[#1B0E24]/95" : isMessage ? "border-sky-500/40 bg-[#0D1626]/95" : "border-purple-500/45 bg-[#160F29]/95"}`,
+				className: `pointer-events-auto flex items-start gap-3 rounded-2xl border p-3.5 shadow-2xl backdrop-blur-md transition ${isLive ? "border-red-500/50 bg-[#1B0E24]/95" : isMessage ? "border-sky-500/40 bg-[#0D1626]/95" : isSystem ? "border-emerald-500/40 bg-[#0B1C19]/95" : "border-purple-500/45 bg-[#160F29]/95"}`,
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					onClick: () => onOpen(item),
 					className: "flex min-w-0 flex-1 items-start gap-3 text-left",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: `mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${isMessage ? "bg-sky-500/20 text-sky-300" : isLive ? "bg-red-500/20 text-red-300" : "bg-purple-500/20 text-purple-300"}`,
+						className: `mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${isMessage ? "bg-sky-500/20 text-sky-300" : isLive ? "bg-red-500/20 text-red-300" : isSystem ? "bg-emerald-500/20 text-emerald-300" : "bg-purple-500/20 text-purple-300"}`,
 						children: item.iconUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
 							src: item.iconUrl,
 							alt: "",
 							referrerPolicy: "no-referrer",
 							className: "h-5 w-5 rounded-full object-contain"
-						}) : isMessage ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageSquare, { className: "h-4 w-4" }) : isLive ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Radio, { className: "h-4 w-4" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "h-4 w-4" })
+						}) : isMessage ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MessageSquare, { className: "h-4 w-4" }) : isLive ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Radio, { className: "h-4 w-4" }) : isSystem ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { className: "h-4 w-4" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "h-4 w-4" })
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "min-w-0 flex-1",
 						children: [
@@ -92759,7 +92786,7 @@ function NotificationToasts({ toasts, onOpen, onDismiss }) {
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "mt-1 inline-block text-[10px] font-semibold text-[var(--sv-accent)]",
-								children: isMessage ? "Tap to reply →" : "Tap to open match →"
+								children: isMessage ? "Tap to reply →" : isSystem ? "Tap to dismiss" : "Tap to open match →"
 							})
 						]
 					})]
@@ -93189,7 +93216,7 @@ var BANNER_ARTWORKS = [
 var DEFAULT_SETTINGS = {
 	themeId: APP_THEMES[0].id,
 	bannerId: "none",
-	useRelay: true,
+	useRelay: false,
 	showSampleLinks: true,
 	showDisclaimer: true,
 	theaterGlow: true,
@@ -93197,13 +93224,12 @@ var DEFAULT_SETTINGS = {
 };
 var SETTINGS_STORAGE_KEY = "streamvault_settings_v3";
 var LEGACY_SETTINGS_KEY = "streamvault_settings_v2";
-var NATIVE_DIRECT_MIGRATION_KEY = "streamvault_native_direct_default_v1";
+var DIRECT_DEFAULT_MIGRATION_KEY = "streamvault_direct_default_v2";
 function loadSavedSettings() {
-	const nativeDirectAvailable = hasNativeStreamRelay();
-	const baseDefaults = nativeDirectAvailable ? {
+	const baseDefaults = {
 		...DEFAULT_SETTINGS,
 		useRelay: false
-	} : DEFAULT_SETTINGS;
+	};
 	try {
 		const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
 		if (!raw) {
@@ -93221,20 +93247,20 @@ function loadSavedSettings() {
 					theaterGlow: baseDefaults.theaterGlow,
 					defaultPlaybackRate: baseDefaults.defaultPlaybackRate
 				};
-				if (nativeDirectAvailable) window.localStorage.setItem(NATIVE_DIRECT_MIGRATION_KEY, "1");
+				window.localStorage.setItem(DIRECT_DEFAULT_MIGRATION_KEY, "1");
 				saveSettings(migrated);
 				return migrated;
 			}
-			if (nativeDirectAvailable) window.localStorage.setItem(NATIVE_DIRECT_MIGRATION_KEY, "1");
+			window.localStorage.setItem(DIRECT_DEFAULT_MIGRATION_KEY, "1");
 			return baseDefaults;
 		}
 		const parsed = JSON.parse(raw);
 		const themeValid = APP_THEMES.some((t) => t.id === parsed.themeId);
 		const bannerValid = BANNER_ARTWORKS.some((b) => b.id === parsed.bannerId);
 		let useRelay = typeof parsed.useRelay === "boolean" ? parsed.useRelay : baseDefaults.useRelay;
-		if (nativeDirectAvailable && !window.localStorage.getItem(NATIVE_DIRECT_MIGRATION_KEY)) {
+		if (!window.localStorage.getItem(DIRECT_DEFAULT_MIGRATION_KEY)) {
 			useRelay = false;
-			window.localStorage.setItem(NATIVE_DIRECT_MIGRATION_KEY, "1");
+			window.localStorage.setItem(DIRECT_DEFAULT_MIGRATION_KEY, "1");
 		}
 		const result = {
 			themeId: themeValid && parsed.themeId ? parsed.themeId : baseDefaults.themeId,
@@ -93251,7 +93277,7 @@ function loadSavedSettings() {
 				2
 			].includes(Number(parsed.defaultPlaybackRate)) ? Number(parsed.defaultPlaybackRate) : baseDefaults.defaultPlaybackRate
 		};
-		if (nativeDirectAvailable && parsed.useRelay !== useRelay) saveSettings(result);
+		if (parsed.useRelay !== useRelay) saveSettings(result);
 		return result;
 	} catch {
 		return baseDefaults;
@@ -93788,6 +93814,22 @@ function WatchReceiver({ streamUrl, title, initialUseRelay, initialFormat, initi
 var HISTORY_STORAGE_KEY = "streamvault_link_history_v1";
 var FAV_TEAMS_STORAGE_KEY = "streamvault_favorite_teams_v1";
 var NOTIFIED_MATCHES_STORAGE_KEY = "streamvault_notified_matches_v1";
+var NOTIFICATIONS_STORAGE_KEY = "streamvault_notifications_v1";
+function loadNotifications() {
+	try {
+		const raw = window.localStorage.getItem(NOTIFICATIONS_STORAGE_KEY);
+		if (!raw) return [];
+		const parsed = JSON.parse(raw);
+		return Array.isArray(parsed) ? parsed.filter((n) => n && typeof n.id === "string" && typeof n.title === "string").slice(0, 40) : [];
+	} catch {
+		return [];
+	}
+}
+function saveNotifications(items) {
+	try {
+		window.localStorage.setItem(NOTIFICATIONS_STORAGE_KEY, JSON.stringify(items.slice(0, 40)));
+	} catch {}
+}
 function loadFavoriteTeams() {
 	try {
 		const raw = window.localStorage.getItem(FAV_TEAMS_STORAGE_KEY);
@@ -93858,7 +93900,7 @@ function App() {
 		return {
 			streamUrl: watch,
 			title: params.get("title") || "Ad-Free Stream",
-			useRelay: params.get("relay") !== "0",
+			useRelay: params.get("relay") === "1",
 			format: fmt || void 0,
 			ref
 		};
@@ -93902,13 +93944,16 @@ function App() {
 	}, [section]);
 	const [favoriteTeams, setFavoriteTeams] = (0, import_react.useState)(() => loadFavoriteTeams());
 	const [rustPreferences, setRustPreferences] = (0, import_react.useState)(() => loadRustPreferences());
-	const [notifications, setNotifications] = (0, import_react.useState)([]);
+	const [notifications, setNotifications] = (0, import_react.useState)(() => loadNotifications());
 	const [toasts, setToasts] = (0, import_react.useState)([]);
 	const [browserPermission, setBrowserPermission] = (0, import_react.useState)(() => getBrowserNotificationPermission());
 	const [acceptedFriendships, setAcceptedFriendships] = (0, import_react.useState)([]);
 	const seenMessageIdsRef = (0, import_react.useRef)(/* @__PURE__ */ new Set());
 	const initializedChatIdsRef = (0, import_react.useRef)(/* @__PURE__ */ new Set());
 	const notifiedMatchKeysRef = (0, import_react.useRef)(loadNotifiedMatchKeys());
+	(0, import_react.useEffect)(() => {
+		saveNotifications(notifications);
+	}, [notifications]);
 	const pushNotification = (0, import_react.useCallback)((item) => {
 		const fullItem = {
 			...item,
@@ -93926,9 +93971,45 @@ function App() {
 			setToasts((prev) => prev.filter((t) => t.id !== fullItem.id));
 		}, 7500);
 	}, []);
-	const handleRequestBrowserPermission = (0, import_react.useCallback)(() => {
-		requestAppNotificationPermission().then((perm) => setBrowserPermission(perm)).catch(() => setBrowserPermission(getBrowserNotificationPermission()));
+	const handleSendTestNotification = (0, import_react.useCallback)(() => {
+		const title = "StreamVault Alerts Active";
+		const body = hasNativeStreamRelay() ? "Native phone notifications are working for live matches, kickoffs, and messages." : "Notifications are working for favorite team kickoffs, live matches, and messages.";
+		const key = `test_${Date.now()}`;
+		pushNotification({
+			id: key,
+			kind: "system",
+			title,
+			body,
+			createdAtMs: Date.now()
+		});
+		showBrowserNotification(title, body, {
+			tag: "sv_test_alert",
+			channel: "streamvault_alerts"
+		});
+	}, [pushNotification]);
+	const handleSyncPermission = (0, import_react.useCallback)(() => {
+		syncAppNotificationPermission().then((perm) => setBrowserPermission(perm)).catch(() => {});
 	}, []);
+	const handleRequestBrowserPermission = (0, import_react.useCallback)(() => {
+		requestAppNotificationPermission().then((perm) => {
+			setBrowserPermission(perm);
+			if (perm === "granted") {
+				const title = "Notifications Enabled";
+				const body = hasNativeStreamRelay() ? "You will now receive phone alerts for favorite team kickoffs and messages." : "You will now receive alerts for favorite team kickoffs and messages.";
+				pushNotification({
+					id: `enabled_${Date.now()}`,
+					kind: "system",
+					title,
+					body,
+					createdAtMs: Date.now()
+				});
+				showBrowserNotification(title, body, {
+					tag: "sv_alerts_enabled",
+					channel: "streamvault_alerts"
+				});
+			}
+		}).catch(() => setBrowserPermission(getBrowserNotificationPermission()));
+	}, [pushNotification]);
 	(0, import_react.useEffect)(() => {
 		if (!hasNativeStreamRelay()) return;
 		let active = true;
@@ -94275,7 +94356,7 @@ function App() {
 									}
 								});
 							}
-						} else if (hasNativeStreamRelay() && Number.isFinite(startMs) && minsUntil > leadMins && minsUntil <= 1440) {
+						} else if (hasNativeStreamRelay() && Number.isFinite(startMs) && leadMins >= 0 && minsUntil > leadMins && minsUntil <= 1440) {
 							const schedKey = `sched_${match.id}_${leadMins}`;
 							if (!notifiedMatchKeysRef.current.has(schedKey)) {
 								notifiedMatchKeysRef.current.add(schedKey);
@@ -94283,12 +94364,12 @@ function App() {
 								const triggerAtMs = startMs - leadMins * 6e4;
 								scheduleNativeNotification({
 									key: schedKey,
-									title: `Starting in ${leadMins}m: ${match.homeTeam} vs ${match.awayTeam}`,
-									body: canWatch ? `${match.competition} · Featured live stream ready soon` : `${match.competition} · Get ready for kickoff`,
+									title: leadMins > 0 ? `Starting in ${leadMins}m: ${match.homeTeam} vs ${match.awayTeam}` : `Kickoff now: ${match.homeTeam} vs ${match.awayTeam}`,
+									body: canWatch ? `${match.competition} · Featured live stream ready` : `${match.competition} · Match is starting now`,
 									triggerAtMs,
 									channel: "streamvault_matches",
 									payload: {
-										kind: "match-soon",
+										kind: leadMins === 0 ? "match-live" : "match-soon",
 										matchId: match.id,
 										homeTeam: match.homeTeam,
 										awayTeam: match.awayTeam,
@@ -94618,6 +94699,8 @@ function App() {
 									browserPermission,
 									favoriteTeamsCount: favoriteTeams.length,
 									onRequestBrowserPermission: handleRequestBrowserPermission,
+									onSyncPermission: handleSyncPermission,
+									onSendTestNotification: handleSendTestNotification,
 									onSelectNotification: handleOpenNotification,
 									onMarkAllRead: () => setNotifications((prev) => prev.map((n) => ({
 										...n,
@@ -94724,6 +94807,7 @@ function App() {
 						onUpdateRustPreferences: handleUpdateRustPreferences,
 						browserPermission,
 						onRequestBrowserPermission: handleRequestBrowserPermission,
+						onSendTestNotification: handleSendTestNotification,
 						externalPlayRequest: browsePlayRequest,
 						externalRustMatchRequest
 					}),

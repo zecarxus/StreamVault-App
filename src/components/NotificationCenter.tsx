@@ -114,6 +114,8 @@ interface NotificationBellProps {
   browserPermission: BrowserNotifPermission;
   favoriteTeamsCount: number;
   onRequestBrowserPermission: () => void;
+  onSyncPermission?: () => void;
+  onSendTestNotification?: () => void;
   onSelectNotification: (item: NotificationItem) => void;
   onMarkAllRead: () => void;
   onClearAll: () => void;
@@ -125,12 +127,20 @@ export function NotificationBell({
   browserPermission,
   favoriteTeamsCount,
   onRequestBrowserPermission,
+  onSyncPermission,
+  onSendTestNotification,
   onSelectNotification,
   onMarkAllRead,
   onClearAll,
 }: NotificationBellProps) {
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      onSyncPermission?.();
+    }
+  }, [open, onSyncPermission]);
 
   useEffect(() => {
     if (!open) return;
@@ -206,7 +216,7 @@ export function NotificationBell({
             </div>
           </div>
 
-          {browserPermission !== 'granted' && browserPermission !== 'unsupported' && (
+          {browserPermission !== 'granted' && browserPermission !== 'unsupported' ? (
             <div className="flex items-center justify-between gap-2 border-b border-[var(--sv-border)] bg-[var(--sv-bg)]/60 px-4 py-2.5">
               <div className="flex min-w-0 items-center gap-2 text-[11px] text-[var(--sv-muted)]">
                 {browserPermission === 'denied' ? (
@@ -216,8 +226,10 @@ export function NotificationBell({
                 )}
                 <span className="truncate">
                   {browserPermission === 'denied'
-                    ? 'Alerts blocked in browser settings'
-                    : 'Get device alerts when teams play'}
+                    ? 'Alerts blocked in device settings'
+                    : hasNativeStreamRelay()
+                      ? 'Enable phone alerts for matches & chats'
+                      : 'Get device alerts when teams play'}
                 </span>
               </div>
               {browserPermission === 'default' && (
@@ -230,6 +242,25 @@ export function NotificationBell({
                 </button>
               )}
             </div>
+          ) : (
+            onSendTestNotification && (
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--sv-border)] bg-[var(--sv-bg)]/60 px-4 py-2">
+                <span className="truncate text-[11px] text-[var(--sv-muted)]">
+                  {browserPermission === 'granted'
+                    ? hasNativeStreamRelay()
+                      ? 'Phone alerts are enabled'
+                      : 'Device alerts are enabled'
+                    : 'In-app alerts are active'}
+                </span>
+                <button
+                  type="button"
+                  onClick={onSendTestNotification}
+                  className="shrink-0 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--sv-text)] transition hover:border-[var(--sv-accent)]"
+                >
+                  Send test
+                </button>
+              </div>
+            )
           )}
 
           <div className="max-h-80 overflow-y-auto">
@@ -248,6 +279,7 @@ export function NotificationBell({
                 {notifications.map((item) => {
                   const isMessage = item.kind === 'message';
                   const isLive = item.kind === 'match-live';
+                  const isSystem = item.kind === 'system';
                   return (
                     <li key={item.id}>
                       <button
@@ -266,7 +298,9 @@ export function NotificationBell({
                               ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
                               : isLive
                                 ? 'border-red-500/50 bg-red-500/15 text-red-300'
-                                : 'border-purple-500/40 bg-purple-500/15 text-purple-300'
+                                : isSystem
+                                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                  : 'border-purple-500/40 bg-purple-500/15 text-purple-300'
                           }`}
                         >
                           {item.iconUrl ? (
@@ -280,6 +314,8 @@ export function NotificationBell({
                             <MessageSquare className="h-3.5 w-3.5" />
                           ) : isLive ? (
                             <Radio className="h-3.5 w-3.5" />
+                          ) : isSystem ? (
+                            <Bell className="h-3.5 w-3.5" />
                           ) : (
                             <Trophy className="h-3.5 w-3.5" />
                           )}
@@ -332,6 +368,7 @@ export function NotificationToasts({ toasts, onOpen, onDismiss }: NotificationTo
       {toasts.slice(0, 3).map((item) => {
         const isMessage = item.kind === 'message';
         const isLive = item.kind === 'match-live';
+        const isSystem = item.kind === 'system';
         return (
           <div
             key={item.id}
@@ -340,7 +377,9 @@ export function NotificationToasts({ toasts, onOpen, onDismiss }: NotificationTo
                 ? 'border-red-500/50 bg-[#1B0E24]/95'
                 : isMessage
                   ? 'border-sky-500/40 bg-[#0D1626]/95'
-                  : 'border-purple-500/45 bg-[#160F29]/95'
+                  : isSystem
+                    ? 'border-emerald-500/40 bg-[#0B1C19]/95'
+                    : 'border-purple-500/45 bg-[#160F29]/95'
             }`}
           >
             <button
@@ -354,7 +393,9 @@ export function NotificationToasts({ toasts, onOpen, onDismiss }: NotificationTo
                     ? 'bg-sky-500/20 text-sky-300'
                     : isLive
                       ? 'bg-red-500/20 text-red-300'
-                      : 'bg-purple-500/20 text-purple-300'
+                      : isSystem
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-purple-500/20 text-purple-300'
                 }`}
               >
                 {item.iconUrl ? (
@@ -368,6 +409,8 @@ export function NotificationToasts({ toasts, onOpen, onDismiss }: NotificationTo
                   <MessageSquare className="h-4 w-4" />
                 ) : isLive ? (
                   <Radio className="h-4 w-4" />
+                ) : isSystem ? (
+                  <Bell className="h-4 w-4" />
                 ) : (
                   <Trophy className="h-4 w-4" />
                 )}
@@ -379,7 +422,11 @@ export function NotificationToasts({ toasts, onOpen, onDismiss }: NotificationTo
                   {item.body}
                 </p>
                 <span className="mt-1 inline-block text-[10px] font-semibold text-[var(--sv-accent)]">
-                  {isMessage ? 'Tap to reply →' : 'Tap to open match →'}
+                  {isMessage
+                    ? 'Tap to reply →'
+                    : isSystem
+                      ? 'Tap to dismiss'
+                      : 'Tap to open match →'}
                 </span>
               </div>
             </button>

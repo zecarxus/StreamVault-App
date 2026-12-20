@@ -89,6 +89,7 @@
     --color-amber-300: oklch(87.9% .169 91.605);
     --color-amber-400: oklch(82.8% .189 84.429);
     --color-amber-500: oklch(76.9% .188 70.08);
+    --color-emerald-200: oklch(90.5% .093 164.15);
     --color-emerald-300: oklch(84.5% .143 164.978);
     --color-emerald-400: oklch(76.5% .177 163.223);
     --color-emerald-500: oklch(69.6% .17 162.48);
@@ -1502,6 +1503,16 @@
     }
   }
 
+  .border-amber-500\/35 {
+    border-color: #f99c0059;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .border-amber-500\/35 {
+      border-color: color-mix(in oklab, var(--color-amber-500) 35%, transparent);
+    }
+  }
+
   .border-amber-500\/40 {
     border-color: #f99c0066;
   }
@@ -1624,6 +1635,10 @@
     .border-white\/25 {
       border-color: color-mix(in oklab, var(--color-white) 25%, transparent);
     }
+  }
+
+  .bg-\[\#0B1C19\]\/95 {
+    background-color: oklab(21.0416% -.0237499 -.000510976 / .95);
   }
 
   .bg-\[\#0B0714\] {
@@ -2017,6 +2032,26 @@
   @supports (color: color-mix(in lab, red, red)) {
     .bg-emerald-500\/10 {
       background-color: color-mix(in oklab, var(--color-emerald-500) 10%, transparent);
+    }
+  }
+
+  .bg-emerald-500\/15 {
+    background-color: #00bb7f26;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .bg-emerald-500\/15 {
+      background-color: color-mix(in oklab, var(--color-emerald-500) 15%, transparent);
+    }
+  }
+
+  .bg-emerald-500\/20 {
+    background-color: #00bb7f33;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .bg-emerald-500\/20 {
+      background-color: color-mix(in oklab, var(--color-emerald-500) 20%, transparent);
     }
   }
 
@@ -2719,6 +2754,10 @@
     color: var(--color-amber-400);
   }
 
+  .text-emerald-200 {
+    color: var(--color-emerald-200);
+  }
+
   .text-emerald-300 {
     color: var(--color-emerald-300);
   }
@@ -3387,6 +3426,16 @@
     @supports (color: color-mix(in lab, red, red)) {
       .hover\:bg-amber-400\/25:hover {
         background-color: color-mix(in oklab, var(--color-amber-400) 25%, transparent);
+      }
+    }
+
+    .hover\:bg-emerald-500\/20:hover {
+      background-color: #00bb7f33;
+    }
+
+    @supports (color: color-mix(in lab, red, red)) {
+      .hover\:bg-emerald-500\/20:hover {
+        background-color: color-mix(in oklab, var(--color-emerald-500) 20%, transparent);
       }
     }
 

@@ -10,6 +10,7 @@ import {
   type RustPreferences,
   type RustTimeFormat,
 } from '../utils/rustPreferences';
+import { hasNativeStreamRelay } from '../utils/nativeBridge';
 import type { BrowserNotifPermission } from './NotificationCenter';
 
 interface RustPreferencesDrawerProps {
@@ -17,6 +18,7 @@ interface RustPreferencesDrawerProps {
   preferences: RustPreferences;
   browserPermission: BrowserNotifPermission;
   onRequestBrowserPermission: () => void;
+  onSendTestNotification?: () => void;
   onUpdate: (next: RustPreferences) => void;
   onClose: () => void;
 }
@@ -26,6 +28,7 @@ export function RustPreferencesDrawer({
   preferences,
   browserPermission,
   onRequestBrowserPermission,
+  onSendTestNotification,
   onUpdate,
   onClose,
 }: RustPreferencesDrawerProps) {
@@ -194,9 +197,32 @@ export function RustPreferencesDrawer({
                 className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#A855F7]/60 bg-[#A855F7]/15 px-3 py-1.5 text-xs font-semibold text-purple-200 transition hover:bg-[#A855F7]/25"
               >
                 <Bell className="h-3.5 w-3.5" />
-                <span>Allow browser notifications</span>
+                <span>
+                  {hasNativeStreamRelay()
+                    ? 'Allow phone notifications'
+                    : 'Allow browser notifications'}
+                </span>
               </button>
             )}
+
+            {preferences.kickoffReminder !== 'off' && browserPermission === 'denied' && (
+              <p className="mt-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                Notifications are blocked in device settings. In-app alerts still appear while StreamVault is open.
+              </p>
+            )}
+
+            {preferences.kickoffReminder !== 'off' &&
+              (browserPermission === 'granted' || browserPermission === 'unsupported') &&
+              onSendTestNotification && (
+                <button
+                  type="button"
+                  onClick={onSendTestNotification}
+                  className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20"
+                >
+                  <Bell className="h-3.5 w-3.5" />
+                  <span>Send test notification</span>
+                </button>
+              )}
           </div>
 
           {/* Divider */}

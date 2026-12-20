@@ -69,6 +69,7 @@ interface BrowseSectionProps {
   onUpdateRustPreferences: (next: RustPreferences) => void;
   browserPermission: BrowserNotifPermission;
   onRequestBrowserPermission: () => void;
+  onSendTestNotification?: () => void;
   externalPlayRequest: {
     url: string;
     title?: string;
@@ -342,6 +343,7 @@ export function BrowseSection({
   onUpdateRustPreferences,
   browserPermission,
   onRequestBrowserPermission,
+  onSendTestNotification,
   externalPlayRequest,
   externalRustMatchRequest,
 }: BrowseSectionProps) {
@@ -839,7 +841,7 @@ export function BrowseSection({
                         {browserPermission === 'denied' && (
                           <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
                             <BellOff className="h-3 w-3 shrink-0" />
-                            <span>In-app alerts only (browser blocked)</span>
+                            <span>In-app alerts only (notifications blocked)</span>
                           </div>
                         )}
 
@@ -1782,6 +1784,7 @@ export function BrowseSection({
             preferences={rustPreferences}
             browserPermission={browserPermission}
             onRequestBrowserPermission={onRequestBrowserPermission}
+            onSendTestNotification={onSendTestNotification}
             onUpdate={onUpdateRustPreferences}
             onClose={() => setPrefsOpen(false)}
           />

@@ -234,7 +234,7 @@ export interface FavoriteTeam {
 
 export interface NotificationItem {
   id: string;
-  kind: 'message' | 'match-live' | 'match-soon';
+  kind: 'message' | 'match-live' | 'match-soon' | 'system';
   title: string;
   body: string;
   createdAtMs: number;

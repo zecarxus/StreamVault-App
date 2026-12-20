@@ -99,6 +99,30 @@ import {
 const HISTORY_STORAGE_KEY = 'streamvault_link_history_v1';
 const FAV_TEAMS_STORAGE_KEY = 'streamvault_favorite_teams_v1';
 const NOTIFIED_MATCHES_STORAGE_KEY = 'streamvault_notified_matches_v1';
+const NOTIFICATIONS_STORAGE_KEY = 'streamvault_notifications_v1';
+
+function loadNotifications(): NotificationItem[] {
+  try {
+    const raw = window.localStorage.getItem(NOTIFICATIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed
+          .filter((n) => n && typeof n.id === 'string' && typeof n.title === 'string')
+          .slice(0, 40)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveNotifications(items: NotificationItem[]): void {
+  try {
+    window.localStorage.setItem(NOTIFICATIONS_STORAGE_KEY, JSON.stringify(items.slice(0, 40)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function loadFavoriteTeams(): FavoriteTeam[] {
   try {
@@ -194,7 +218,7 @@ export function App() {
     return {
       streamUrl: watch,
       title: params.get('title') || 'Ad-Free Stream',
-      useRelay: params.get('relay') !== '0',
+      useRelay: params.get('relay') === '1',
       format: fmt || undefined,
       ref,
     };
@@ -266,7 +290,9 @@ export function App() {
   const [rustPreferences, setRustPreferences] = useState<RustPreferences>(() =>
     loadRustPreferences(),
   );
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
+    loadNotifications(),
+  );
   const [toasts, setToasts] = useState<NotificationItem[]>([]);
   const [browserPermission, setBrowserPermission] = useState<BrowserNotifPermission>(() =>
     getBrowserNotificationPermission(),
@@ -275,6 +301,10 @@ export function App() {
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
   const initializedChatIdsRef = useRef<Set<string>>(new Set());
   const notifiedMatchKeysRef = useRef<Set<string>>(loadNotifiedMatchKeys());
+
+  useEffect(() => {
+    saveNotifications(notifications);
+  }, [notifications]);
 
   const pushNotification = useCallback((item: Omit<NotificationItem, 'read'>) => {
     const fullItem: NotificationItem = { ...item, read: false };
@@ -291,11 +321,55 @@ export function App() {
     }, 7500);
   }, []);
 
+  const handleSendTestNotification = useCallback(() => {
+    const title = 'StreamVault Alerts Active';
+    const body = hasNativeStreamRelay()
+      ? 'Native phone notifications are working for live matches, kickoffs, and messages.'
+      : 'Notifications are working for favorite team kickoffs, live matches, and messages.';
+    const key = `test_${Date.now()}`;
+    pushNotification({
+      id: key,
+      kind: 'system',
+      title,
+      body,
+      createdAtMs: Date.now(),
+    });
+    showBrowserNotification(title, body, {
+      tag: 'sv_test_alert',
+      channel: 'streamvault_alerts',
+    });
+  }, [pushNotification]);
+
+  const handleSyncPermission = useCallback(() => {
+    void syncAppNotificationPermission()
+      .then((perm) => setBrowserPermission(perm))
+      .catch(() => {});
+  }, []);
+
   const handleRequestBrowserPermission = useCallback(() => {
     void requestAppNotificationPermission()
-      .then((perm) => setBrowserPermission(perm))
+      .then((perm) => {
+        setBrowserPermission(perm);
+        if (perm === 'granted') {
+          const title = 'Notifications Enabled';
+          const body = hasNativeStreamRelay()
+            ? 'You will now receive phone alerts for favorite team kickoffs and messages.'
+            : 'You will now receive alerts for favorite team kickoffs and messages.';
+          pushNotification({
+            id: `enabled_${Date.now()}`,
+            kind: 'system',
+            title,
+            body,
+            createdAtMs: Date.now(),
+          });
+          showBrowserNotification(title, body, {
+            tag: 'sv_alerts_enabled',
+            channel: 'streamvault_alerts',
+          });
+        }
+      })
       .catch(() => setBrowserPermission(getBrowserNotificationPermission()));
-  }, []);
+  }, [pushNotification]);
 
   // Keep native Android notification permission state synced & wire tap deep-linking
   useEffect(() => {
@@ -741,10 +815,11 @@ export function App() {
             } else if (
               hasNativeStreamRelay() &&
               Number.isFinite(startMs) &&
+              leadMins >= 0 &&
               minsUntil > leadMins &&
               minsUntil <= 24 * 60
             ) {
-              // Schedule an exact-window native Android kickoff alarm so reminders fire even if app is closed
+              // Schedule a native Android kickoff alarm (including at-kickoff when leadMins === 0)
               const schedKey = `sched_${match.id}_${leadMins}`;
               if (!notifiedMatchKeysRef.current.has(schedKey)) {
                 notifiedMatchKeysRef.current.add(schedKey);
@@ -752,14 +827,17 @@ export function App() {
                 const triggerAtMs = startMs - leadMins * 60000;
                 void scheduleNativeNotification({
                   key: schedKey,
-                  title: `Starting in ${leadMins}m: ${match.homeTeam} vs ${match.awayTeam}`,
+                  title:
+                    leadMins > 0
+                      ? `Starting in ${leadMins}m: ${match.homeTeam} vs ${match.awayTeam}`
+                      : `Kickoff now: ${match.homeTeam} vs ${match.awayTeam}`,
                   body: canWatch
-                    ? `${match.competition} · Featured live stream ready soon`
-                    : `${match.competition} · Get ready for kickoff`,
+                    ? `${match.competition} · Featured live stream ready`
+                    : `${match.competition} · Match is starting now`,
                   triggerAtMs,
                   channel: 'streamvault_matches',
                   payload: {
-                    kind: 'match-soon',
+                    kind: leadMins === 0 ? 'match-live' : 'match-soon',
                     matchId: match.id,
                     homeTeam: match.homeTeam,
                     awayTeam: match.awayTeam,
@@ -1198,6 +1276,8 @@ export function App() {
               browserPermission={browserPermission}
               favoriteTeamsCount={favoriteTeams.length}
               onRequestBrowserPermission={handleRequestBrowserPermission}
+              onSyncPermission={handleSyncPermission}
+              onSendTestNotification={handleSendTestNotification}
               onSelectNotification={handleOpenNotification}
               onMarkAllRead={() =>
                 setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
@@ -1319,6 +1399,7 @@ export function App() {
             onUpdateRustPreferences={handleUpdateRustPreferences}
             browserPermission={browserPermission}
             onRequestBrowserPermission={handleRequestBrowserPermission}
+            onSendTestNotification={handleSendTestNotification}
             externalPlayRequest={browsePlayRequest}
             externalRustMatchRequest={externalRustMatchRequest}
           />
