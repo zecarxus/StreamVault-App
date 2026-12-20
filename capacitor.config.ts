@@ -1,7 +1,28 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-const serverUrl = process.env.CAPACITOR_SERVER_URL || 'https://stream-vault.onrender.com';
-const serverHost = new URL(serverUrl).hostname;
+const DEFAULT_SERVER_URL = 'https://stream-vault.onrender.com';
+
+function resolveServerUrl(raw?: string): { url: string; host: string } {
+  const candidate = (raw || '').trim() || DEFAULT_SERVER_URL;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error(`Unsupported protocol: ${parsed.protocol}`);
+    }
+    return {
+      url: parsed.toString().replace(/\/+$/, ''),
+      host: parsed.hostname,
+    };
+  } catch {
+    const fallback = new URL(DEFAULT_SERVER_URL);
+    return {
+      url: DEFAULT_SERVER_URL,
+      host: fallback.hostname,
+    };
+  }
+}
+
+const { url: serverUrl, host: serverHost } = resolveServerUrl(process.env.CAPACITOR_SERVER_URL);
 
 const config: CapacitorConfig = {
   appId: 'com.zecarxus.streamvault',
