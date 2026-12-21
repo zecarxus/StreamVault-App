@@ -1,6 +1,7 @@
 package com.zecarxus.streamvault;
 
 import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
@@ -160,6 +161,14 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        if (immersiveFullscreenEnabled) {
+            applyImmersiveFullscreen(true);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
         if (immersiveFullscreenEnabled) {
             applyImmersiveFullscreen(true);
         }

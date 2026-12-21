@@ -149,7 +149,7 @@ export function VideoTheater({
       if (autoHide && isStageFullscreen && isPlaying) {
         hideControlsTimerRef.current = window.setTimeout(() => {
           setControlsVisible(false);
-        }, 3200);
+        }, 4000);
       }
     },
     [clearHideTimer, isStageFullscreen, isPlaying],
@@ -163,9 +163,21 @@ export function VideoTheater({
     }
     hideControlsTimerRef.current = window.setTimeout(() => {
       setControlsVisible(false);
-    }, 3200);
+    }, 4000);
     return clearHideTimer;
   }, [isStageFullscreen, isPlaying, clearHideTimer]);
+
+  useEffect(() => {
+    if (!isStageFullscreen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [isStageFullscreen]);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -502,7 +514,7 @@ export function VideoTheater({
     }, 750);
   };
 
-  const handleVideoSurfaceClick = (e: MouseEvent<HTMLVideoElement>) => {
+  const handleStageSurfaceClick = (e: MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const width = rect.width || 1;
     const relX = (e.clientX - rect.left) / width;
@@ -525,6 +537,16 @@ export function VideoTheater({
     }
 
     lastTapRef.current = { time: now, zone };
+
+    // When fullscreen controls are hidden, reveal them immediately on any tap without pausing
+    if (isStageFullscreen && !controlsVisible) {
+      if (singleTapTimerRef.current !== null) {
+        window.clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+      revealFullscreenControls();
+      return;
+    }
 
     if (zone === 'center') {
       if (singleTapTimerRef.current !== null) {
@@ -770,6 +792,9 @@ export function VideoTheater({
   const renderControlBar = (inFullscreenOverlay: boolean) => (
     <div
       onClick={(e) => e.stopPropagation()}
+      onPointerDown={() => {
+        if (inFullscreenOverlay) revealFullscreenControls();
+      }}
       className={
         inFullscreenOverlay
           ? 'bg-gradient-to-t from-black/90 via-black/60 to-transparent pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]'
@@ -1042,8 +1067,12 @@ export function VideoTheater({
   return (
     <section
       ref={containerRef}
-      className="overflow-hidden rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)] transition-shadow"
-      style={theaterGlow ? { boxShadow: '0 0 30px var(--sv-accent-soft)' } : undefined}
+      className={
+        isStageFullscreen
+          ? 'bg-black'
+          : 'overflow-hidden rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)] transition-shadow'
+      }
+      style={!isStageFullscreen && theaterGlow ? { boxShadow: '0 0 30px var(--sv-accent-soft)' } : undefined}
       aria-label="Ad-free video player"
     >
       {/* Top Theater Header */}
@@ -1103,14 +1132,15 @@ export function VideoTheater({
       {/* Video Stage (Fullscreened wrapper keeps our Language & Quality controls visible!) */}
       <div
         ref={stageRef}
+        onClick={handleStageSurfaceClick}
         onMouseMove={() => {
           if (isStageFullscreen) revealFullscreenControls();
         }}
-        className={`relative w-full select-none bg-black ${
+        className={
           isStageFullscreen
-            ? 'fixed inset-0 z-[100] flex items-center justify-center'
-            : 'aspect-video'
-        }`}
+            ? 'fixed inset-0 z-[9999] flex h-full w-full select-none items-center justify-center bg-black'
+            : 'relative aspect-video w-full select-none bg-black'
+        }
       >
         <video
           ref={videoRef}
@@ -1118,7 +1148,6 @@ export function VideoTheater({
           playsInline
           controls={isNativeVideoFullscreen}
           preload="metadata"
-          onClick={handleVideoSurfaceClick}
           onPlay={() => setIsPlaying(true)}
           onPlaying={() => {
             setIsPlaying(true);
@@ -1190,6 +1219,7 @@ export function VideoTheater({
           <>
             <div
               onClick={(e) => e.stopPropagation()}
+              onPointerDown={() => revealFullscreenControls()}
               className={`absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent pt-[max(0.75rem,env(safe-area-inset-top))] pb-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] transition-opacity duration-200 ${
                 controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
               }`}
@@ -1208,6 +1238,7 @@ export function VideoTheater({
             </div>
 
             <div
+              onClick={(e) => e.stopPropagation()}
               className={`absolute inset-x-0 bottom-0 transition-opacity duration-200 ${
                 controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
               }`}

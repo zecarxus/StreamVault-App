@@ -98195,7 +98195,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 		clearHideTimer();
 		if (autoHide && isStageFullscreen && isPlaying) hideControlsTimerRef.current = window.setTimeout(() => {
 			setControlsVisible(false);
-		}, 3200);
+		}, 4e3);
 	}, [
 		clearHideTimer,
 		isStageFullscreen,
@@ -98209,13 +98209,24 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 		}
 		hideControlsTimerRef.current = window.setTimeout(() => {
 			setControlsVisible(false);
-		}, 3200);
+		}, 4e3);
 		return clearHideTimer;
 	}, [
 		isStageFullscreen,
 		isPlaying,
 		clearHideTimer
 	]);
+	(0, import_react.useEffect)(() => {
+		if (!isStageFullscreen) return;
+		const prevBodyOverflow = document.body.style.overflow;
+		const prevHtmlOverflow = document.documentElement.style.overflow;
+		document.body.style.overflow = "hidden";
+		document.documentElement.style.overflow = "hidden";
+		return () => {
+			document.body.style.overflow = prevBodyOverflow;
+			document.documentElement.style.overflow = prevHtmlOverflow;
+		};
+	}, [isStageFullscreen]);
 	(0, import_react.useEffect)(() => {
 		const el = videoRef.current;
 		if (el) el.playbackRate = safeDefaultRate;
@@ -98497,7 +98508,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 			};
 		}, 750);
 	};
-	const handleVideoSurfaceClick = (e) => {
+	const handleStageSurfaceClick = (e) => {
 		const rect = e.currentTarget.getBoundingClientRect();
 		const width = rect.width || 1;
 		const relX = (e.clientX - rect.left) / width;
@@ -98519,6 +98530,14 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 			time: now,
 			zone
 		};
+		if (isStageFullscreen && !controlsVisible) {
+			if (singleTapTimerRef.current !== null) {
+				window.clearTimeout(singleTapTimerRef.current);
+				singleTapTimerRef.current = null;
+			}
+			revealFullscreenControls();
+			return;
+		}
 		if (zone === "center") {
 			if (singleTapTimerRef.current !== null) {
 				window.clearTimeout(singleTapTimerRef.current);
@@ -98674,6 +98693,9 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 	};
 	const renderControlBar = (inFullscreenOverlay) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		onClick: (e) => e.stopPropagation(),
+		onPointerDown: () => {
+			if (inFullscreenOverlay) revealFullscreenControls();
+		},
 		className: inFullscreenOverlay ? "bg-gradient-to-t from-black/90 via-black/60 to-transparent pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : "border-t border-[var(--sv-border)] bg-[var(--sv-surface-2)] px-3 py-2.5 sm:px-4 sm:py-3",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 			type: "range",
@@ -98825,8 +98847,8 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		ref: containerRef,
-		className: "overflow-hidden rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)] transition-shadow",
-		style: theaterGlow ? { boxShadow: "0 0 30px var(--sv-accent-soft)" } : void 0,
+		className: isStageFullscreen ? "bg-black" : "overflow-hidden rounded-xl border border-[var(--sv-border)] bg-[var(--sv-surface)] transition-shadow",
+		style: !isStageFullscreen && theaterGlow ? { boxShadow: "0 0 30px var(--sv-accent-soft)" } : void 0,
 		"aria-label": "Ad-free video player",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -98874,10 +98896,11 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				ref: stageRef,
+				onClick: handleStageSurfaceClick,
 				onMouseMove: () => {
 					if (isStageFullscreen) revealFullscreenControls();
 				},
-				className: `relative w-full select-none bg-black ${isStageFullscreen ? "fixed inset-0 z-[100] flex items-center justify-center" : "aspect-video"}`,
+				className: isStageFullscreen ? "fixed inset-0 z-[9999] flex h-full w-full select-none items-center justify-center bg-black" : "relative aspect-video w-full select-none bg-black",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("video", {
 						ref: videoRef,
@@ -98885,7 +98908,6 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 						playsInline: true,
 						controls: isNativeVideoFullscreen,
 						preload: "metadata",
-						onClick: handleVideoSurfaceClick,
 						onPlay: () => setIsPlaying(true),
 						onPlaying: () => {
 							setIsPlaying(true);
@@ -98937,6 +98959,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 					}),
 					isStageFullscreen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						onClick: (e) => e.stopPropagation(),
+						onPointerDown: () => revealFullscreenControls(),
 						className: `absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent pt-[max(0.75rem,env(safe-area-inset-top))] pb-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] transition-opacity duration-200 ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"}`,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "truncate font-display text-sm font-semibold text-white sm:text-base",
@@ -98948,6 +98971,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Minimize, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Exit" })]
 						})]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						onClick: (e) => e.stopPropagation(),
 						className: `absolute inset-x-0 bottom-0 transition-opacity duration-200 ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"}`,
 						children: renderControlBar(true)
 					})] }),
