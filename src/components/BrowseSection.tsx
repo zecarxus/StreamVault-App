@@ -1485,7 +1485,7 @@ export function BrowseSection({
 
       {/* Direct Rust Live Match Player (Language / Channel Selector) */}
       {selectedMatch && (
-        <section className="overflow-hidden rounded-2xl border border-[#5B36A8]/80 bg-[#140E24]/92 p-4 shadow-xl shadow-purple-950/40 backdrop-blur-md sm:p-5">
+        <section className="overflow-hidden rounded-2xl border border-[#5B36A8]/80 bg-[#140E24]/95 p-4 shadow-xl shadow-purple-950/40 sm:p-5">
           <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-purple-300">

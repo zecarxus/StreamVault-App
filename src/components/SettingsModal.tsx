@@ -108,7 +108,7 @@ export function SettingsModal({
   onRequestRelayToggle,
 }: SettingsModalProps) {
   const { isInstallable, isInstalled, install } = usePWAInstall();
-  const [appVersion, setAppVersion] = useState<string>('1.1.1');
+  const [appVersion, setAppVersion] = useState<string>('1.1.3');
   const [updateCheckState, setUpdateCheckState] = useState<
     'idle' | 'checking' | 'up-to-date' | 'unavailable'
   >('idle');

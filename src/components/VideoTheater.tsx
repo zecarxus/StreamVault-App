@@ -18,7 +18,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { ExtractedVideo } from '../types';
 import { extractProxyRefParam } from '../utils/cast';
 import {
@@ -101,6 +101,22 @@ export function VideoTheater({
   const [isStageFullscreen, setIsStageFullscreen] = useState(false);
   const [isNativeVideoFullscreen, setIsNativeVideoFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
+  const [seekBurst, setSeekBurst] = useState<{
+    side: 'left' | 'right';
+    seconds: number;
+    key: number;
+  } | null>(null);
+  const singleTapTimerRef = useRef<number | null>(null);
+  const seekBurstTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ time: number; zone: 'left' | 'center' | 'right' }>({
+    time: 0,
+    zone: 'center',
+  });
+  const seekBurstAccumRef = useRef<{ side: 'left' | 'right' | null; seconds: number; expiresAt: number }>({
+    side: null,
+    seconds: 0,
+    expiresAt: 0,
+  });
 
   const [qualityLevels, setQualityLevels] = useState<HlsQualityOption[]>([]);
   const [selectedLevel, setSelectedLevel] = useState<number>(-1);
@@ -429,6 +445,19 @@ export function VideoTheater({
     revealFullscreenControls();
   };
 
+  const clearTapTimers = useCallback(() => {
+    if (singleTapTimerRef.current !== null) {
+      window.clearTimeout(singleTapTimerRef.current);
+      singleTapTimerRef.current = null;
+    }
+    if (seekBurstTimerRef.current !== null) {
+      window.clearTimeout(seekBurstTimerRef.current);
+      seekBurstTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearTapTimers, [clearTapTimers]);
+
   const handleStageTap = () => {
     // In fullscreen, if controls are hidden, first tap reveals language/quality controls cleanly
     if (isStageFullscreen && !controlsVisible) {
@@ -446,7 +475,73 @@ export function VideoTheater({
         ? el.duration
         : el.currentTime + Math.abs(delta);
     el.currentTime = Math.max(0, Math.min(maxTime, el.currentTime + delta));
+    setCurrentTime(el.currentTime);
     revealFullscreenControls();
+  };
+
+  const triggerDoubleTapSeek = (side: 'left' | 'right') => {
+    const delta = side === 'left' ? -10 : 10;
+    skipBy(delta);
+
+    const now = Date.now();
+    const prev = seekBurstAccumRef.current;
+    const nextSeconds =
+      prev.side === side && prev.expiresAt > now ? prev.seconds + 10 : 10;
+    seekBurstAccumRef.current = {
+      side,
+      seconds: nextSeconds,
+      expiresAt: now + 800,
+    };
+    setSeekBurst({ side, seconds: nextSeconds, key: now });
+    if (seekBurstTimerRef.current !== null) {
+      window.clearTimeout(seekBurstTimerRef.current);
+    }
+    seekBurstTimerRef.current = window.setTimeout(() => {
+      setSeekBurst(null);
+      seekBurstAccumRef.current = { side: null, seconds: 0, expiresAt: 0 };
+    }, 750);
+  };
+
+  const handleVideoSurfaceClick = (e: MouseEvent<HTMLVideoElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const width = rect.width || 1;
+    const relX = (e.clientX - rect.left) / width;
+    const zone: 'left' | 'center' | 'right' =
+      relX < 0.4 ? 'left' : relX > 0.6 ? 'right' : 'center';
+    const now = Date.now();
+
+    if (
+      (zone === 'left' || zone === 'right') &&
+      lastTapRef.current.zone === zone &&
+      now - lastTapRef.current.time < 300
+    ) {
+      if (singleTapTimerRef.current !== null) {
+        window.clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+      lastTapRef.current = { time: now, zone };
+      triggerDoubleTapSeek(zone);
+      return;
+    }
+
+    lastTapRef.current = { time: now, zone };
+
+    if (zone === 'center') {
+      if (singleTapTimerRef.current !== null) {
+        window.clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+      handleStageTap();
+      return;
+    }
+
+    if (singleTapTimerRef.current !== null) {
+      window.clearTimeout(singleTapTimerRef.current);
+    }
+    singleTapTimerRef.current = window.setTimeout(() => {
+      singleTapTimerRef.current = null;
+      handleStageTap();
+    }, 240);
   };
 
   const handleSeek = (nextVal: number) => {
@@ -621,6 +716,12 @@ export function VideoTheater({
     setControlsVisible(true);
     void setNativeImmersiveFullscreen(true);
 
+    // Inside the native Android APK, BridgeActivity + our immersive fullscreen plugin handle
+    // full edge-to-edge display and landscape rotation directly (avoid WebChromeClient flicker).
+    if (nativeRelaySupported) {
+      return;
+    }
+
     try {
       // Fullscreen the stage wrapper so our custom Audio & Quality controls stay visible
       if (typeof stageEl.requestFullscreen === 'function') {
@@ -636,10 +737,10 @@ export function VideoTheater({
         };
         await orientation.lock?.('landscape');
       } catch {
-        // Native plugin handles orientation on Android; desktop browsers may disallow lock
+        // Desktop browsers may disallow orientation lock
       }
     } catch {
-      // Keep the CSS fixed-inset-0 + native immersive fullscreen active smoothly!
+      // Keep the CSS fixed-inset-0 fullscreen active smoothly
     }
   };
 
@@ -672,7 +773,7 @@ export function VideoTheater({
       className={
         inFullscreenOverlay
           ? 'bg-gradient-to-t from-black/90 via-black/60 to-transparent pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]'
-          : 'border-t border-[var(--sv-border)] bg-[var(--sv-surface-2)] px-4 py-3'
+          : 'border-t border-[var(--sv-border)] bg-[var(--sv-surface-2)] px-3 py-2.5 sm:px-4 sm:py-3'
       }
     >
       <input
@@ -700,14 +801,22 @@ export function VideoTheater({
         className={
           inFullscreenOverlay
             ? 'mt-2.5 flex flex-nowrap items-center justify-between gap-2 overflow-x-auto pb-0.5'
-            : 'mt-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3'
+            : 'mt-2.5 flex flex-wrap items-center justify-between gap-2 sm:mt-3 sm:gap-3'
         }
       >
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div
+          className={
+            inFullscreenOverlay
+              ? 'flex shrink-0 items-center gap-1.5'
+              : 'flex min-w-0 max-w-full flex-wrap items-center gap-1.5'
+          }
+        >
           <button
             type="button"
             onClick={togglePlay}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--sv-accent)] text-[var(--sv-accent-fg)] transition hover:bg-[var(--sv-accent-hover)]"
+            className={`inline-flex shrink-0 items-center justify-center rounded-lg bg-[var(--sv-accent)] text-[var(--sv-accent-fg)] transition hover:bg-[var(--sv-accent-hover)] ${
+              inFullscreenOverlay ? 'h-9 w-9' : 'h-8 w-8 sm:h-9 sm:w-9'
+            }`}
             aria-label={isPlaying ? 'Pause' : 'Play'}
           >
             {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-0.5" />}
@@ -716,10 +825,10 @@ export function VideoTheater({
           <button
             type="button"
             onClick={() => skipBy(-10)}
-            className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 font-mono text-xs transition hover:border-[var(--sv-accent)] ${
+            className={`inline-flex shrink-0 items-center gap-1 rounded-lg border font-mono text-xs transition hover:border-[var(--sv-accent)] ${
               inFullscreenOverlay
-                ? 'border-white/25 bg-black/55 text-white'
-                : 'border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]'
+                ? 'h-9 border-white/25 bg-black/55 px-2.5 text-white'
+                : 'h-8 border-[var(--sv-border)] bg-[var(--sv-surface)] px-2 text-[var(--sv-text)] sm:h-9 sm:px-2.5'
             }`}
             title="Rewind 10 seconds"
           >
@@ -730,10 +839,10 @@ export function VideoTheater({
           <button
             type="button"
             onClick={() => skipBy(10)}
-            className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 font-mono text-xs transition hover:border-[var(--sv-accent)] ${
+            className={`inline-flex shrink-0 items-center gap-1 rounded-lg border font-mono text-xs transition hover:border-[var(--sv-accent)] ${
               inFullscreenOverlay
-                ? 'border-white/25 bg-black/55 text-white'
-                : 'border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]'
+                ? 'h-9 border-white/25 bg-black/55 px-2.5 text-white'
+                : 'h-8 border-[var(--sv-border)] bg-[var(--sv-surface)] px-2 text-[var(--sv-text)] sm:h-9 sm:px-2.5'
             }`}
             title="Forward 10 seconds"
           >
@@ -741,11 +850,11 @@ export function VideoTheater({
             <RotateCw className="h-3.5 w-3.5" />
           </button>
 
-          <div className="ml-1 flex items-center gap-2">
+          <div className="ml-0.5 flex shrink-0 items-center gap-1 sm:ml-1 sm:gap-2">
             <button
               type="button"
               onClick={toggleMute}
-              className={`rounded-lg p-2 transition ${
+              className={`rounded-lg p-1.5 transition sm:p-2 ${
                 inFullscreenOverlay
                   ? 'text-white hover:bg-white/15'
                   : 'text-[var(--sv-text)] hover:bg-[var(--sv-surface)]'
@@ -787,11 +896,17 @@ export function VideoTheater({
           </span>
         </div>
 
-        <div className={`flex shrink-0 items-center gap-1.5 ${inFullscreenOverlay ? 'flex-nowrap' : 'flex-wrap'}`}>
+        <div
+          className={
+            inFullscreenOverlay
+              ? 'flex shrink-0 flex-nowrap items-center gap-1.5'
+              : 'flex min-w-0 max-w-full flex-wrap items-center gap-1.5'
+          }
+        >
           {/* Audio Language Selector — always shown in BOTH normal and fullscreen */}
           {audioTracks.length > 1 && (
             <label
-              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs ${
+              className={`inline-flex h-8 max-w-full items-center gap-1 rounded-lg border px-2 text-xs ${
                 inFullscreenOverlay
                   ? 'border-white/25 bg-black/65 text-white backdrop-blur-xs'
                   : 'border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]'
@@ -802,7 +917,7 @@ export function VideoTheater({
                 value={selectedAudioTrack}
                 onChange={(e) => handleAudioTrackChange(Number(e.target.value))}
                 aria-label="Audio track"
-                className="bg-transparent text-xs focus:outline-none"
+                className="max-w-[92px] truncate bg-transparent text-xs focus:outline-none sm:max-w-[140px]"
               >
                 {audioTracks.map((trk) => (
                   <option
@@ -820,7 +935,7 @@ export function VideoTheater({
           {/* Video Quality Selector — always shown in BOTH normal and fullscreen */}
           {qualityLevels.length > 1 && (
             <label
-              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs ${
+              className={`inline-flex h-8 max-w-full items-center gap-1 rounded-lg border px-2 text-xs ${
                 inFullscreenOverlay
                   ? 'border-white/25 bg-black/65 text-white backdrop-blur-xs'
                   : 'border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]'
@@ -831,7 +946,7 @@ export function VideoTheater({
                 value={selectedLevel}
                 onChange={(e) => handleQualityChange(Number(e.target.value))}
                 aria-label="Video quality"
-                className="bg-transparent font-mono text-xs focus:outline-none"
+                className="max-w-[84px] truncate bg-transparent font-mono text-xs focus:outline-none sm:max-w-none"
               >
                 <option value={-1} className="bg-slate-950 text-white">
                   Auto
@@ -852,7 +967,7 @@ export function VideoTheater({
           <button
             type="button"
             onClick={cyclePlaybackRate}
-            className={`h-8 rounded-lg border px-2.5 font-mono text-xs transition hover:border-[var(--sv-accent)] ${
+            className={`h-8 shrink-0 rounded-lg border px-2 font-mono text-xs transition hover:border-[var(--sv-accent)] sm:px-2.5 ${
               inFullscreenOverlay
                 ? 'border-white/25 bg-black/60 text-white'
                 : 'border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]'
@@ -867,7 +982,7 @@ export function VideoTheater({
               <button
                 type="button"
                 onClick={handleCopyStream}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 text-xs text-[var(--sv-text)] transition hover:border-[var(--sv-accent)]"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2 text-xs text-[var(--sv-text)] transition hover:border-[var(--sv-accent)] sm:px-2.5"
                 title="Copy clean stream link"
               >
                 {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
@@ -878,7 +993,7 @@ export function VideoTheater({
                 <a
                   href={isUsingNativeDirect && nativeRelayUrl ? nativeRelayUrl : video.proxyUrl}
                   download
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 text-xs text-[var(--sv-text)] transition hover:border-[var(--sv-accent)]"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2 text-xs text-[var(--sv-text)] transition hover:border-[var(--sv-accent)] sm:px-2.5"
                   title="Download video file"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -891,7 +1006,7 @@ export function VideoTheater({
           <button
             type="button"
             onClick={handlePiP}
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition hover:border-[var(--sv-accent)] ${
+            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition hover:border-[var(--sv-accent)] ${
               inFullscreenOverlay
                 ? 'border-white/25 bg-black/60 text-white'
                 : 'border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]'
@@ -905,7 +1020,7 @@ export function VideoTheater({
           <button
             type="button"
             onClick={handleFullscreen}
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition hover:border-[var(--sv-accent)] ${
+            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition hover:border-[var(--sv-accent)] ${
               inFullscreenOverlay
                 ? 'border-white/25 bg-black/60 text-white'
                 : 'border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]'
@@ -955,7 +1070,7 @@ export function VideoTheater({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => {
@@ -991,9 +1106,9 @@ export function VideoTheater({
         onMouseMove={() => {
           if (isStageFullscreen) revealFullscreenControls();
         }}
-        className={`relative w-full bg-black ${
+        className={`relative w-full select-none bg-black ${
           isStageFullscreen
-            ? 'fixed inset-0 z-[100] flex h-[100dvh] w-[100dvw] items-center justify-center'
+            ? 'fixed inset-0 z-[100] flex items-center justify-center'
             : 'aspect-video'
         }`}
       >
@@ -1003,7 +1118,7 @@ export function VideoTheater({
           playsInline
           controls={isNativeVideoFullscreen}
           preload="metadata"
-          onClick={handleStageTap}
+          onClick={handleVideoSurfaceClick}
           onPlay={() => setIsPlaying(true)}
           onPlaying={() => {
             setIsPlaying(true);
@@ -1036,6 +1151,29 @@ export function VideoTheater({
           onError={handleNativeError}
           className="h-full w-full cursor-pointer object-contain"
         />
+
+        {/* Double-Tap Left / Right 10s Seek Visual Feedback */}
+        {seekBurst && (
+          <div
+            key={seekBurst.key}
+            className={`pointer-events-none absolute inset-y-0 flex w-2/5 items-center justify-center ${
+              seekBurst.side === 'left'
+                ? 'left-0 bg-gradient-to-r from-white/15 to-transparent'
+                : 'right-0 bg-gradient-to-l from-white/15 to-transparent'
+            }`}
+          >
+            <div className="flex flex-col items-center gap-1 rounded-2xl bg-black/75 px-4 py-2.5 text-white shadow-lg backdrop-blur-xs">
+              {seekBurst.side === 'left' ? (
+                <RotateCcw className="h-6 w-6 text-[var(--sv-accent)]" />
+              ) : (
+                <RotateCw className="h-6 w-6 text-[var(--sv-accent)]" />
+              )}
+              <span className="font-mono text-xs font-bold tracking-wide tabular-nums">
+                {seekBurst.side === 'left' ? `-${seekBurst.seconds}s` : `+${seekBurst.seconds}s`}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Subtle Buffering Spinner */}
         {isBuffering && !loadError && (

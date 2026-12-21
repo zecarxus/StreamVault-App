@@ -61314,7 +61314,7 @@ async function getCurrentAppVersion() {
 		const info = await getNativeAppInfo();
 		if (info?.versionName) return normalizeVersion(info.versionName);
 	}
-	return normalizeVersion("1.1.1");
+	return normalizeVersion("1.1.3");
 }
 async function fetchLatestReleaseFromApi() {
 	try {
@@ -61351,7 +61351,8 @@ async function fetchLatestReleaseDirectFallback() {
 }
 async function checkForAppUpdate() {
 	const currentVersion = await getCurrentAppVersion();
-	const payload = await fetchLatestReleaseFromApi() || await fetchLatestReleaseDirectFallback();
+	const apiPayload = await fetchLatestReleaseFromApi();
+	const payload = apiPayload?.available && apiPayload.tagName ? apiPayload : await fetchLatestReleaseDirectFallback();
 	if (!payload?.available || !payload.tagName) return null;
 	const latestVersion = normalizeVersion(payload.version || payload.tagName);
 	if (!(compareVersions(latestVersion, currentVersion) > 0)) return {
@@ -98162,6 +98163,18 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 	const [isStageFullscreen, setIsStageFullscreen] = (0, import_react.useState)(false);
 	const [isNativeVideoFullscreen, setIsNativeVideoFullscreen] = (0, import_react.useState)(false);
 	const [controlsVisible, setControlsVisible] = (0, import_react.useState)(true);
+	const [seekBurst, setSeekBurst] = (0, import_react.useState)(null);
+	const singleTapTimerRef = (0, import_react.useRef)(null);
+	const seekBurstTimerRef = (0, import_react.useRef)(null);
+	const lastTapRef = (0, import_react.useRef)({
+		time: 0,
+		zone: "center"
+	});
+	const seekBurstAccumRef = (0, import_react.useRef)({
+		side: null,
+		seconds: 0,
+		expiresAt: 0
+	});
 	const [qualityLevels, setQualityLevels] = (0, import_react.useState)([]);
 	const [selectedLevel, setSelectedLevel] = (0, import_react.useState)(-1);
 	const [audioTracks, setAudioTracks] = (0, import_react.useState)([]);
@@ -98433,6 +98446,17 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 		} else el.pause();
 		revealFullscreenControls();
 	};
+	const clearTapTimers = (0, import_react.useCallback)(() => {
+		if (singleTapTimerRef.current !== null) {
+			window.clearTimeout(singleTapTimerRef.current);
+			singleTapTimerRef.current = null;
+		}
+		if (seekBurstTimerRef.current !== null) {
+			window.clearTimeout(seekBurstTimerRef.current);
+			seekBurstTimerRef.current = null;
+		}
+	}, []);
+	(0, import_react.useEffect)(() => clearTapTimers, [clearTapTimers]);
 	const handleStageTap = () => {
 		if (isStageFullscreen && !controlsVisible) {
 			revealFullscreenControls();
@@ -98445,7 +98469,69 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 		if (!el) return;
 		const maxTime = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : el.currentTime + Math.abs(delta);
 		el.currentTime = Math.max(0, Math.min(maxTime, el.currentTime + delta));
+		setCurrentTime(el.currentTime);
 		revealFullscreenControls();
+	};
+	const triggerDoubleTapSeek = (side) => {
+		skipBy(side === "left" ? -10 : 10);
+		const now = Date.now();
+		const prev = seekBurstAccumRef.current;
+		const nextSeconds = prev.side === side && prev.expiresAt > now ? prev.seconds + 10 : 10;
+		seekBurstAccumRef.current = {
+			side,
+			seconds: nextSeconds,
+			expiresAt: now + 800
+		};
+		setSeekBurst({
+			side,
+			seconds: nextSeconds,
+			key: now
+		});
+		if (seekBurstTimerRef.current !== null) window.clearTimeout(seekBurstTimerRef.current);
+		seekBurstTimerRef.current = window.setTimeout(() => {
+			setSeekBurst(null);
+			seekBurstAccumRef.current = {
+				side: null,
+				seconds: 0,
+				expiresAt: 0
+			};
+		}, 750);
+	};
+	const handleVideoSurfaceClick = (e) => {
+		const rect = e.currentTarget.getBoundingClientRect();
+		const width = rect.width || 1;
+		const relX = (e.clientX - rect.left) / width;
+		const zone = relX < .4 ? "left" : relX > .6 ? "right" : "center";
+		const now = Date.now();
+		if ((zone === "left" || zone === "right") && lastTapRef.current.zone === zone && now - lastTapRef.current.time < 300) {
+			if (singleTapTimerRef.current !== null) {
+				window.clearTimeout(singleTapTimerRef.current);
+				singleTapTimerRef.current = null;
+			}
+			lastTapRef.current = {
+				time: now,
+				zone
+			};
+			triggerDoubleTapSeek(zone);
+			return;
+		}
+		lastTapRef.current = {
+			time: now,
+			zone
+		};
+		if (zone === "center") {
+			if (singleTapTimerRef.current !== null) {
+				window.clearTimeout(singleTapTimerRef.current);
+				singleTapTimerRef.current = null;
+			}
+			handleStageTap();
+			return;
+		}
+		if (singleTapTimerRef.current !== null) window.clearTimeout(singleTapTimerRef.current);
+		singleTapTimerRef.current = window.setTimeout(() => {
+			singleTapTimerRef.current = null;
+			handleStageTap();
+		}, 240);
 	};
 	const handleSeek = (nextVal) => {
 		const el = videoRef.current;
@@ -98562,6 +98648,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 		setIsStageFullscreen(true);
 		setControlsVisible(true);
 		setNativeImmersiveFullscreen(true);
+		if (nativeRelaySupported) return;
 		try {
 			if (typeof stageEl.requestFullscreen === "function") await stageEl.requestFullscreen();
 			else await stageEl.webkitRequestFullscreen?.();
@@ -98587,7 +98674,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 	};
 	const renderControlBar = (inFullscreenOverlay) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		onClick: (e) => e.stopPropagation(),
-		className: inFullscreenOverlay ? "bg-gradient-to-t from-black/90 via-black/60 to-transparent pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : "border-t border-[var(--sv-border)] bg-[var(--sv-surface-2)] px-4 py-3",
+		className: inFullscreenOverlay ? "bg-gradient-to-t from-black/90 via-black/60 to-transparent pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : "border-t border-[var(--sv-border)] bg-[var(--sv-surface-2)] px-3 py-2.5 sm:px-4 sm:py-3",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 			type: "range",
 			min: 0,
@@ -98600,37 +98687,37 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 			style: { accentColor: "var(--sv-accent)" },
 			className: `h-1.5 w-full cursor-pointer appearance-none rounded-lg disabled:cursor-default ${inFullscreenOverlay ? "bg-white/30" : "bg-[var(--sv-border)]"}`
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: inFullscreenOverlay ? "mt-2.5 flex flex-nowrap items-center justify-between gap-2 overflow-x-auto pb-0.5" : "mt-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3",
+			className: inFullscreenOverlay ? "mt-2.5 flex flex-nowrap items-center justify-between gap-2 overflow-x-auto pb-0.5" : "mt-2.5 flex flex-wrap items-center justify-between gap-2 sm:mt-3 sm:gap-3",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex shrink-0 items-center gap-1.5",
+				className: inFullscreenOverlay ? "flex shrink-0 items-center gap-1.5" : "flex min-w-0 max-w-full flex-wrap items-center gap-1.5",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: togglePlay,
-						className: "inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--sv-accent)] text-[var(--sv-accent-fg)] transition hover:bg-[var(--sv-accent-hover)]",
+						className: `inline-flex shrink-0 items-center justify-center rounded-lg bg-[var(--sv-accent)] text-[var(--sv-accent-fg)] transition hover:bg-[var(--sv-accent-hover)] ${inFullscreenOverlay ? "h-9 w-9" : "h-8 w-8 sm:h-9 sm:w-9"}`,
 						"aria-label": isPlaying ? "Pause" : "Play",
 						children: isPlaying ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pause, { className: "h-4 w-4" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { className: "h-4 w-4 translate-x-0.5" })
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						onClick: () => skipBy(-10),
-						className: `inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 font-mono text-xs transition hover:border-[var(--sv-accent)] ${inFullscreenOverlay ? "border-white/25 bg-black/55 text-white" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
+						className: `inline-flex shrink-0 items-center gap-1 rounded-lg border font-mono text-xs transition hover:border-[var(--sv-accent)] ${inFullscreenOverlay ? "h-9 border-white/25 bg-black/55 px-2.5 text-white" : "h-8 border-[var(--sv-border)] bg-[var(--sv-surface)] px-2 text-[var(--sv-text)] sm:h-9 sm:px-2.5"}`,
 						title: "Rewind 10 seconds",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "10s" })]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						onClick: () => skipBy(10),
-						className: `inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 font-mono text-xs transition hover:border-[var(--sv-accent)] ${inFullscreenOverlay ? "border-white/25 bg-black/55 text-white" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
+						className: `inline-flex shrink-0 items-center gap-1 rounded-lg border font-mono text-xs transition hover:border-[var(--sv-accent)] ${inFullscreenOverlay ? "h-9 border-white/25 bg-black/55 px-2.5 text-white" : "h-8 border-[var(--sv-border)] bg-[var(--sv-surface)] px-2 text-[var(--sv-text)] sm:h-9 sm:px-2.5"}`,
 						title: "Forward 10 seconds",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "10s" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCw, { className: "h-3.5 w-3.5" })]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "ml-1 flex items-center gap-2",
+						className: "ml-0.5 flex shrink-0 items-center gap-1 sm:ml-1 sm:gap-2",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							onClick: toggleMute,
-							className: `rounded-lg p-2 transition ${inFullscreenOverlay ? "text-white hover:bg-white/15" : "text-[var(--sv-text)] hover:bg-[var(--sv-surface)]"}`,
+							className: `rounded-lg p-1.5 transition sm:p-2 ${inFullscreenOverlay ? "text-white hover:bg-white/15" : "text-[var(--sv-text)] hover:bg-[var(--sv-surface)]"}`,
 							"aria-label": isMuted ? "Unmute" : "Mute",
 							children: isMuted || volume === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VolumeX, { className: `h-4 w-4 ${inFullscreenOverlay ? "text-white/70" : "text-[var(--sv-muted)]"}` }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Volume2, { className: "h-4 w-4" })
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
@@ -98656,15 +98743,15 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 					})
 				]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: `flex shrink-0 items-center gap-1.5 ${inFullscreenOverlay ? "flex-nowrap" : "flex-wrap"}`,
+				className: inFullscreenOverlay ? "flex shrink-0 flex-nowrap items-center gap-1.5" : "flex min-w-0 max-w-full flex-wrap items-center gap-1.5",
 				children: [
 					audioTracks.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-						className: `inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs ${inFullscreenOverlay ? "border-white/25 bg-black/65 text-white backdrop-blur-xs" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
+						className: `inline-flex h-8 max-w-full items-center gap-1 rounded-lg border px-2 text-xs ${inFullscreenOverlay ? "border-white/25 bg-black/65 text-white backdrop-blur-xs" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Languages, { className: "h-3.5 w-3.5 shrink-0 text-[var(--sv-accent)]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
 							value: selectedAudioTrack,
 							onChange: (e) => handleAudioTrackChange(Number(e.target.value)),
 							"aria-label": "Audio track",
-							className: "bg-transparent text-xs focus:outline-none",
+							className: "max-w-[92px] truncate bg-transparent text-xs focus:outline-none sm:max-w-[140px]",
 							children: audioTracks.map((trk) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 								value: trk.index,
 								className: "bg-slate-950 text-white",
@@ -98673,12 +98760,12 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 						})]
 					}),
 					qualityLevels.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-						className: `inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs ${inFullscreenOverlay ? "border-white/25 bg-black/65 text-white backdrop-blur-xs" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
+						className: `inline-flex h-8 max-w-full items-center gap-1 rounded-lg border px-2 text-xs ${inFullscreenOverlay ? "border-white/25 bg-black/65 text-white backdrop-blur-xs" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlidersHorizontal, { className: "h-3.5 w-3.5 shrink-0 text-[var(--sv-accent)]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
 							value: selectedLevel,
 							onChange: (e) => handleQualityChange(Number(e.target.value)),
 							"aria-label": "Video quality",
-							className: "bg-transparent font-mono text-xs focus:outline-none",
+							className: "max-w-[84px] truncate bg-transparent font-mono text-xs focus:outline-none sm:max-w-none",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 								value: -1,
 								className: "bg-slate-950 text-white",
@@ -98693,14 +98780,14 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						onClick: cyclePlaybackRate,
-						className: `h-8 rounded-lg border px-2.5 font-mono text-xs transition hover:border-[var(--sv-accent)] ${inFullscreenOverlay ? "border-white/25 bg-black/60 text-white" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
+						className: `h-8 shrink-0 rounded-lg border px-2 font-mono text-xs transition hover:border-[var(--sv-accent)] sm:px-2.5 ${inFullscreenOverlay ? "border-white/25 bg-black/60 text-white" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
 						title: "Playback speed",
 						children: [PLAYBACK_RATES[rateIndex], "x"]
 					}),
 					!inFullscreenOverlay && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						onClick: handleCopyStream,
-						className: "inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 text-xs text-[var(--sv-text)] transition hover:border-[var(--sv-accent)]",
+						className: "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2 text-xs text-[var(--sv-text)] transition hover:border-[var(--sv-accent)] sm:px-2.5",
 						title: "Copy clean stream link",
 						children: [copied ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "h-3.5 w-3.5 text-emerald-500" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Copy, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "hidden sm:inline",
@@ -98709,7 +98796,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 					}), video.format !== "hls" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
 						href: isUsingNativeDirect && nativeRelayUrl ? nativeRelayUrl : video.proxyUrl,
 						download: true,
-						className: "inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 text-xs text-[var(--sv-text)] transition hover:border-[var(--sv-accent)]",
+						className: "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2 text-xs text-[var(--sv-text)] transition hover:border-[var(--sv-accent)] sm:px-2.5",
 						title: "Download video file",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "hidden sm:inline",
@@ -98719,7 +98806,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: handlePiP,
-						className: `inline-flex h-8 w-8 items-center justify-center rounded-lg border transition hover:border-[var(--sv-accent)] ${inFullscreenOverlay ? "border-white/25 bg-black/60 text-white" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
+						className: `inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition hover:border-[var(--sv-accent)] ${inFullscreenOverlay ? "border-white/25 bg-black/60 text-white" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
 						title: "Picture-in-Picture",
 						"aria-label": "Picture-in-Picture",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PictureInPicture2, { className: "h-3.5 w-3.5" })
@@ -98727,7 +98814,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: handleFullscreen,
-						className: `inline-flex h-8 w-8 items-center justify-center rounded-lg border transition hover:border-[var(--sv-accent)] ${inFullscreenOverlay ? "border-white/25 bg-black/60 text-white" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
+						className: `inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition hover:border-[var(--sv-accent)] ${inFullscreenOverlay ? "border-white/25 bg-black/60 text-white" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
 						title: inFullscreenOverlay ? "Exit Fullscreen" : "Fullscreen",
 						"aria-label": inFullscreenOverlay ? "Exit Fullscreen" : "Fullscreen",
 						children: inFullscreenOverlay ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Minimize, { className: "h-3.5 w-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Maximize, { className: "h-3.5 w-3.5" })
@@ -98767,7 +98854,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 						]
 					})]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex shrink-0 items-center gap-2",
+					className: "flex min-w-0 flex-wrap items-center gap-2",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: () => {
@@ -98790,7 +98877,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 				onMouseMove: () => {
 					if (isStageFullscreen) revealFullscreenControls();
 				},
-				className: `relative w-full bg-black ${isStageFullscreen ? "fixed inset-0 z-[100] flex h-[100dvh] w-[100dvw] items-center justify-center" : "aspect-video"}`,
+				className: `relative w-full select-none bg-black ${isStageFullscreen ? "fixed inset-0 z-[100] flex items-center justify-center" : "aspect-video"}`,
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("video", {
 						ref: videoRef,
@@ -98798,7 +98885,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 						playsInline: true,
 						controls: isNativeVideoFullscreen,
 						preload: "metadata",
-						onClick: handleStageTap,
+						onClick: handleVideoSurfaceClick,
 						onPlay: () => setIsPlaying(true),
 						onPlaying: () => {
 							setIsPlaying(true);
@@ -98831,6 +98918,16 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 						onError: handleNativeError,
 						className: "h-full w-full cursor-pointer object-contain"
 					}),
+					seekBurst && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: `pointer-events-none absolute inset-y-0 flex w-2/5 items-center justify-center ${seekBurst.side === "left" ? "left-0 bg-gradient-to-r from-white/15 to-transparent" : "right-0 bg-gradient-to-l from-white/15 to-transparent"}`,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-col items-center gap-1 rounded-2xl bg-black/75 px-4 py-2.5 text-white shadow-lg backdrop-blur-xs",
+							children: [seekBurst.side === "left" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "h-6 w-6 text-[var(--sv-accent)]" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCw, { className: "h-6 w-6 text-[var(--sv-accent)]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "font-mono text-xs font-bold tracking-wide tabular-nums",
+								children: seekBurst.side === "left" ? `-${seekBurst.seconds}s` : `+${seekBurst.seconds}s`
+							})]
+						})
+					}, seekBurst.key),
 					isBuffering && !loadError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "pointer-events-none absolute inset-0 flex items-center justify-center",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -100399,7 +100496,7 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 					})
 				}),
 				selectedMatch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-					className: "overflow-hidden rounded-2xl border border-[#5B36A8]/80 bg-[#140E24]/92 p-4 shadow-xl shadow-purple-950/40 backdrop-blur-md sm:p-5",
+					className: "overflow-hidden rounded-2xl border border-[#5B36A8]/80 bg-[#140E24]/95 p-4 shadow-xl shadow-purple-950/40 sm:p-5",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "mb-3 flex flex-wrap items-start justify-between gap-3",
@@ -104992,7 +105089,7 @@ function ToggleRow({ label, description, checked, onChange }) {
 }
 function SettingsModal({ isOpen, onClose, settings, onUpdateSettings, onOpenInstallGuide, onOpenSupport, onCheckForUpdates, profile, onUpdateAvatar, isOwner = false, ownerUid = null, effectiveUseRelay, relayPassArmed = false, onRequestRelayToggle }) {
 	const { isInstallable, isInstalled, install } = usePWAInstall();
-	const [appVersion, setAppVersion] = (0, import_react.useState)("1.1.1");
+	const [appVersion, setAppVersion] = (0, import_react.useState)("1.1.3");
 	const [updateCheckState, setUpdateCheckState] = (0, import_react.useState)("idle");
 	const [relayCodes, setRelayCodes] = (0, import_react.useState)([]);
 	const [codesLoading, setCodesLoading] = (0, import_react.useState)(false);

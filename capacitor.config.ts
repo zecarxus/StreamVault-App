@@ -32,6 +32,13 @@ const config: CapacitorConfig = {
     // Needed so WebView loaded over HTTPS can fetch media segments from the local 127.0.0.1 OkHttp relay.
     // android/app/src/main/res/xml/network_security_config.xml keeps cleartext blocked for all external hosts.
     allowMixedContent: true,
+    backgroundColor: '#000000',
+  },
+  plugins: {
+    SystemBars: {
+      insetsHandling: 'css',
+      initialViewportFitValueHint: 'cover',
+    },
   },
   server: {
     // Lightweight UI & JSON APIs load from Render so catalog, matches, and source fixes update live.

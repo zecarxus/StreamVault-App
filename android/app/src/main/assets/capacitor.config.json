@@ -3,7 +3,14 @@
 	"appName": "StreamVault",
 	"webDir": "dist",
 	"android": {
-		"allowMixedContent": true
+		"allowMixedContent": true,
+		"backgroundColor": "#000000"
+	},
+	"plugins": {
+		"SystemBars": {
+			"insetsHandling": "css",
+			"initialViewportFitValueHint": "cover"
+		}
 	},
 	"server": {
 		"url": "https://stream-vault-app-six.vercel.app",
