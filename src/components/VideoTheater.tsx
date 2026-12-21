@@ -461,7 +461,7 @@ export function VideoTheater({
         return;
       }
       togglePlay();
-    }, 260);
+    }, 300);
   };
 
   useEffect(() => () => {
