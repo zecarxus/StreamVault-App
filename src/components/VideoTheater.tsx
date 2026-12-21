@@ -83,8 +83,6 @@ export function VideoTheater({
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const hideControlsTimerRef = useRef<number | null>(null);
-  const pendingStageTapRef = useRef<number | null>(null);
-  const seekFeedbackTimerRef = useRef<number | null>(null);
   const lastStallNudgeRef = useRef<number>(0);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -103,7 +101,6 @@ export function VideoTheater({
   const [isStageFullscreen, setIsStageFullscreen] = useState(false);
   const [isNativeVideoFullscreen, setIsNativeVideoFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
-  const [seekFeedback, setSeekFeedback] = useState<'backward' | 'forward' | null>(null);
 
   const [qualityLevels, setQualityLevels] = useState<HlsQualityOption[]>([]);
   const [selectedLevel, setSelectedLevel] = useState<number>(-1);
@@ -432,42 +429,14 @@ export function VideoTheater({
     revealFullscreenControls();
   };
 
-  const handleStageTap = (clientX: number) => {
-    // Delay single-tap playback so a second tap can be interpreted as a 10-second seek.
-    if (pendingStageTapRef.current !== null) {
-      window.clearTimeout(pendingStageTapRef.current);
-      pendingStageTapRef.current = null;
-      const bounds = stageRef.current?.getBoundingClientRect();
-      if (!bounds || bounds.width <= 0) return;
-
-      const direction = clientX < bounds.left + bounds.width / 2 ? 'backward' : 'forward';
-      skipBy(direction === 'backward' ? -10 : 10);
-      setSeekFeedback(direction);
-      if (seekFeedbackTimerRef.current !== null) {
-        window.clearTimeout(seekFeedbackTimerRef.current);
-      }
-      seekFeedbackTimerRef.current = window.setTimeout(() => {
-        setSeekFeedback(null);
-        seekFeedbackTimerRef.current = null;
-      }, 700);
+  const handleStageTap = () => {
+    // In fullscreen, if controls are hidden, first tap reveals language/quality controls cleanly
+    if (isStageFullscreen && !controlsVisible) {
+      revealFullscreenControls();
       return;
     }
-
-    pendingStageTapRef.current = window.setTimeout(() => {
-      pendingStageTapRef.current = null;
-      // In fullscreen, a first tap reveals hidden controls before changing playback.
-      if (isStageFullscreen && !controlsVisible) {
-        revealFullscreenControls();
-        return;
-      }
-      togglePlay();
-    }, 300);
+    togglePlay();
   };
-
-  useEffect(() => () => {
-    if (pendingStageTapRef.current !== null) window.clearTimeout(pendingStageTapRef.current);
-    if (seekFeedbackTimerRef.current !== null) window.clearTimeout(seekFeedbackTimerRef.current);
-  }, []);
 
   const skipBy = (delta: number) => {
     const el = videoRef.current;
@@ -1034,7 +1003,7 @@ export function VideoTheater({
           playsInline
           controls={isNativeVideoFullscreen}
           preload="metadata"
-          onClick={(event) => handleStageTap(event.clientX)}
+          onClick={handleStageTap}
           onPlay={() => setIsPlaying(true)}
           onPlaying={() => {
             setIsPlaying(true);
@@ -1065,17 +1034,8 @@ export function VideoTheater({
           }}
           onDurationChange={(e) => setDuration(e.currentTarget.duration || 0)}
           onError={handleNativeError}
-          className="h-full w-full cursor-pointer touch-manipulation object-contain"
+          className="h-full w-full cursor-pointer object-contain"
         />
-
-        {seekFeedback && (
-          <div className={`pointer-events-none absolute inset-y-0 flex w-1/3 items-center justify-center text-white transition-opacity ${seekFeedback === 'backward' ? 'left-0 bg-gradient-to-r from-black/45 to-transparent' : 'right-0 bg-gradient-to-l from-black/45 to-transparent'}`}>
-            <div className="flex flex-col items-center gap-1 drop-shadow-lg">
-              {seekFeedback === 'backward' ? <RotateCcw className="h-8 w-8" /> : <RotateCw className="h-8 w-8" />}
-              <span className="text-sm font-semibold">10 seconds</span>
-            </div>
-          </div>
-        )}
 
         {/* Subtle Buffering Spinner */}
         {isBuffering && !loadError && (
