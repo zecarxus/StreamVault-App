@@ -99,7 +99,7 @@ export function RelayCodeModal({
         </div>
 
         <p className="mt-4 text-xs leading-relaxed text-[var(--sv-muted)]">
-          Ask <span className="font-mono font-semibold text-[var(--sv-text)]">@ZecarxusXD</span>{' '}
+          Ask <span className="font-mono font-semibold text-[var(--sv-text)]">@zecarxus</span>{' '}
           for a single-use code. Each code unlocks Server Relay for{' '}
           <span className="font-medium text-[var(--sv-text)]">1 watch session</span> and returns to
           Direct mode afterward.

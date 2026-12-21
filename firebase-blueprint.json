@@ -171,7 +171,7 @@
     },
     "/relayCodes/{code}": {
       "schema": { "$ref": "#/entities/RelayCode" },
-      "description": "Single-use Server Relay access codes created and managed exclusively by owner @zecarxusxd."
+      "description": "Single-use Server Relay access codes created and managed exclusively by owner @zecarxus."
     }
   }
 }

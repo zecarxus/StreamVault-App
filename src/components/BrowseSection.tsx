@@ -29,7 +29,15 @@ import {
   Tv,
   X,
 } from 'lucide-react';
-import { type CSSProperties, FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  type CSSProperties,
+  FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type {
   CatalogCategory,
   CatalogItem,
@@ -79,10 +87,12 @@ interface BrowseSectionProps {
     posterUrl?: string;
     nonce: number;
   } | null;
+  onConsumeExternalPlayRequest?: () => void;
   externalRustMatchRequest?: {
     match: SportsMatchItem;
     nonce: number;
   } | null;
+  onConsumeExternalRustMatchRequest?: () => void;
 }
 
 interface ActiveCatalogFilter {
@@ -350,7 +360,9 @@ export function BrowseSection({
   onRequestBrowserPermission,
   onSendTestNotification,
   externalPlayRequest,
+  onConsumeExternalPlayRequest,
   externalRustMatchRequest,
+  onConsumeExternalRustMatchRequest,
 }: BrowseSectionProps) {
   const [source, setSource] = useState<CatalogSourceId>('horizon');
   const [activeFilter, setActiveFilter] = useState<ActiveCatalogFilter>(DEFAULT_FILTER);
@@ -385,6 +397,57 @@ export function BrowseSection({
   const [rustLiveError, setRustLiveError] = useState<string | null>(null);
   const [rustLiveUpdated, setRustLiveUpdated] = useState<string | null>(null);
   const [rustLiveCheckedAt, setRustLiveCheckedAt] = useState<string | null>(null);
+
+  // Cancellation & stale-response guards so closed/old movies never pop back up on another tab
+  const inspectSeqRef = useRef(0);
+  const inspectAbortRef = useRef<AbortController | null>(null);
+  const catalogSeqRef = useRef(0);
+  const rustLiveSeqRef = useRef(0);
+  const sourceRef = useRef<CatalogSourceId>(source);
+  const lastPlayNonceRef = useRef<number | null>(null);
+  const lastMatchNonceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    sourceRef.current = source;
+  }, [source]);
+
+  const closeMoviePlayer = useCallback(() => {
+    inspectSeqRef.current += 1;
+    if (inspectAbortRef.current) {
+      inspectAbortRef.current.abort();
+      inspectAbortRef.current = null;
+    }
+    setInspectLoading(false);
+    setInspectData(null);
+    setActiveVideo(null);
+    setInspectError(null);
+    setSelectedTitle(null);
+    onVideoElementReady(null);
+  }, [onVideoElementReady]);
+
+  const closeRustPlayer = useCallback(() => {
+    rustLiveSeqRef.current += 1;
+    setSelectedMatch(null);
+    setActiveRustStream(null);
+    setMatchLiveStreams([]);
+    setRustLiveError(null);
+    setRustLiveLoading(false);
+    setUseBackupStream(false);
+    onVideoElementReady(null);
+  }, [onVideoElementReady]);
+
+  // Abort any in-flight inspect request when leaving Browse
+  useEffect(() => {
+    return () => {
+      inspectSeqRef.current += 1;
+      rustLiveSeqRef.current += 1;
+      catalogSeqRef.current += 1;
+      if (inspectAbortRef.current) {
+        inspectAbortRef.current.abort();
+        inspectAbortRef.current = null;
+      }
+    };
+  }, []);
 
   const availableTeams = useMemo<FavoriteTeam[]>(() => {
     const map = new Map<string, FavoriteTeam>();
@@ -442,6 +505,7 @@ export function BrowseSection({
       nextQuery: string,
       nextPage: number,
     ) => {
+      const reqId = ++catalogSeqRef.current;
       setCatalogLoading(true);
       setCatalogError(null);
       try {
@@ -460,12 +524,16 @@ export function BrowseSection({
           undefined,
           'Could not load titles from this source.',
         );
+        if (catalogSeqRef.current !== reqId) return;
         setCatalog(payload);
         setBrokenPosters({});
       } catch (err) {
+        if (catalogSeqRef.current !== reqId) return;
         setCatalogError(err instanceof Error ? err.message : 'Unable to load catalog.');
       } finally {
-        setCatalogLoading(false);
+        if (catalogSeqRef.current === reqId) {
+          setCatalogLoading(false);
+        }
       }
     },
     [],
@@ -473,6 +541,7 @@ export function BrowseSection({
 
   const refreshRustLiveFeeds = useCallback(
     async (match?: SportsMatchItem | null, force = false) => {
+      const reqId = ++rustLiveSeqRef.current;
       setRustLiveLoading(true);
       setRustLiveError(null);
       try {
@@ -488,6 +557,7 @@ export function BrowseSection({
           undefined,
           'Could not check live feeds right now.',
         );
+        if (rustLiveSeqRef.current !== reqId) return;
         setGlobalLiveStreams(Array.isArray(data.streams) ? data.streams : []);
         setRustLiveUpdated(data.updated || null);
         setRustLiveCheckedAt(data.checkedAt || new Date().toISOString());
@@ -501,11 +571,14 @@ export function BrowseSection({
           });
         }
       } catch (err) {
+        if (rustLiveSeqRef.current !== reqId) return;
         setRustLiveError(
           err instanceof Error ? err.message : 'Could not check live feeds right now.',
         );
       } finally {
-        setRustLiveLoading(false);
+        if (rustLiveSeqRef.current === reqId) {
+          setRustLiveLoading(false);
+        }
       }
     },
     [],
@@ -530,14 +603,22 @@ export function BrowseSection({
     async (
       targetUrl: string,
       displayTitle?: string,
-      sourceOrigin: CatalogSourceId = source,
+      sourceOrigin?: CatalogSourceId,
       posterOverride?: string,
     ) => {
-      setSelectedMatch(null);
-      setActiveRustStream(null);
-      setMatchLiveStreams([]);
+      const origin = sourceOrigin || sourceRef.current;
+      const reqId = ++inspectSeqRef.current;
+      if (inspectAbortRef.current) {
+        inspectAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      inspectAbortRef.current = controller;
+
+      closeRustPlayer();
+      setInspectData(null);
+      setActiveVideo(null);
       setSelectedTitle(displayTitle || 'Loading stream…');
-      setSelectedSource(sourceOrigin);
+      setSelectedSource(origin);
       setInspectLoading(true);
       setInspectError(null);
 
@@ -548,9 +629,13 @@ export function BrowseSection({
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ url: targetUrl }),
+            signal: controller.signal,
           },
           'Could not load video stream.',
         );
+
+        // Ignore stale or cancelled responses so closed movies never reappear
+        if (controller.signal.aborted || inspectSeqRef.current !== reqId) return;
 
         setInspectData(payload);
         setSelectedTitle(payload.pageTitle || displayTitle || 'Stream');
@@ -562,26 +647,36 @@ export function BrowseSection({
           );
         }
 
-        onRecordHistory(payload, sourceOrigin, posterOverride);
+        onRecordHistory(payload, origin, posterOverride);
       } catch (err) {
+        if (controller.signal.aborted || inspectSeqRef.current !== reqId) return;
         setInspectError(err instanceof Error ? err.message : 'Failed to load video.');
       } finally {
-        setInspectLoading(false);
+        if (inspectSeqRef.current === reqId) {
+          inspectAbortRef.current = null;
+          setInspectLoading(false);
+        }
       }
     },
-    [source, onRecordHistory],
+    [closeRustPlayer, onRecordHistory],
   );
 
   useEffect(() => {
     if (!externalPlayRequest) return;
+    if (lastPlayNonceRef.current === externalPlayRequest.nonce) return;
+    lastPlayNonceRef.current = externalPlayRequest.nonce;
+    const reqSource = externalPlayRequest.source || 'horizon';
+    setSource(reqSource);
+    setOpenAccordion(reqSource === 'rust' ? 'favorites' : 'categories');
     void loadPlayablePage(
       externalPlayRequest.url,
       externalPlayRequest.title,
-      externalPlayRequest.source || 'horizon',
+      reqSource,
       externalPlayRequest.posterUrl,
     );
+    onConsumeExternalPlayRequest?.();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [externalPlayRequest, loadPlayablePage]);
+  }, [externalPlayRequest, loadPlayablePage, onConsumeExternalPlayRequest]);
 
   const handleSelectItem = (item: CatalogItem) => {
     void loadPlayablePage(item.pageUrl, item.title, item.source, item.posterUrl);
@@ -602,25 +697,20 @@ export function BrowseSection({
 
   const switchSource = (nextSource: CatalogSourceId) => {
     if (nextSource === source) return;
+    // Always stop and clear any open movie/series or live match player when changing sources
+    closeMoviePlayer();
+    closeRustPlayer();
     setSource(nextSource);
     setActiveFilter(DEFAULT_FILTER);
     setActiveQuery('');
     setSearchInput('');
     setPage(1);
     setOpenAccordion(nextSource === 'rust' ? 'favorites' : 'categories');
-    if (nextSource !== 'rust') {
-      setSelectedMatch(null);
-      setActiveRustStream(null);
-      setMatchLiveStreams([]);
-    }
   };
 
   const handlePlayRustMatch = useCallback(
     (match: SportsMatchItem) => {
-      setInspectData(null);
-      setActiveVideo(null);
-      setInspectError(null);
-      setSelectedTitle(null);
+      closeMoviePlayer();
       setSelectedMatch(match);
       setRustLiveError(null);
       setUseBackupStream(false);
@@ -630,15 +720,18 @@ export function BrowseSection({
       window.scrollTo({ top: 0, behavior: 'smooth' });
       void refreshRustLiveFeeds(match, false);
     },
-    [refreshRustLiveFeeds],
+    [closeMoviePlayer, refreshRustLiveFeeds],
   );
 
   useEffect(() => {
     if (!externalRustMatchRequest) return;
+    if (lastMatchNonceRef.current === externalRustMatchRequest.nonce) return;
+    lastMatchNonceRef.current = externalRustMatchRequest.nonce;
     setSource('rust');
     setOpenAccordion('favorites');
     handlePlayRustMatch(externalRustMatchRequest.match);
-  }, [externalRustMatchRequest, handlePlayRustMatch]);
+    onConsumeExternalRustMatchRequest?.();
+  }, [externalRustMatchRequest, handlePlayRustMatch, onConsumeExternalRustMatchRequest]);
 
   const activeRustStreamUrl = activeRustStream
     ? useBackupStream && activeRustStream.backupUrl
@@ -1098,13 +1191,7 @@ export function BrowseSection({
 
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedMatch(null);
-                  setActiveRustStream(null);
-                  setMatchLiveStreams([]);
-                  setRustLiveError(null);
-                  setUseBackupStream(false);
-                }}
+                onClick={closeRustPlayer}
                 className="rounded-lg border border-[#34245C] bg-[#0B0714]/85 p-1.5 text-purple-200/80 transition hover:border-[#A855F7] hover:text-white"
                 aria-label="Close live player"
               >
@@ -1166,6 +1253,7 @@ export function BrowseSection({
           {activeRustStream && activeRustStreamUrl ? (
             activeRustDirectVideo ? (
               <VideoTheater
+                key={`${activeRustDirectVideo.id}:${activeRustDirectVideo.url}`}
                 video={activeRustDirectVideo}
                 useRelay={useRelay}
                 theaterGlow={theaterGlow}
@@ -1327,12 +1415,7 @@ export function BrowseSection({
 
               <button
                 type="button"
-                onClick={() => {
-                  setInspectData(null);
-                  setActiveVideo(null);
-                  setInspectError(null);
-                  setSelectedTitle(null);
-                }}
+                onClick={closeMoviePlayer}
                 className="rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] p-1.5 text-[var(--sv-muted)] hover:text-[var(--sv-text)]"
                 aria-label="Close player"
               >
@@ -1356,6 +1439,7 @@ export function BrowseSection({
 
               {activeVideo && (
                 <VideoTheater
+                  key={`${activeVideo.id}:${activeVideo.url}`}
                   video={activeVideo}
                   useRelay={useRelay}
                   theaterGlow={theaterGlow}

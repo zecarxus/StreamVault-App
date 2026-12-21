@@ -1,22 +1,21 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
 
-const INTRO_SESSION_KEY = 'streamvault_intro_seen_v2';
+const INTRO_SESSION_KEY = 'streamvault_intro_seen_v3';
 
-// Bold sculpted crimson ribbon "S" path (shared visually with #sv-boot-curtain in index.html)
+// Pixel-locked sculpted crimson ribbon "S" matching #sv-boot-curtain in index.html 1:1
 const S_RIBBON_PATH =
   'M90 31C84 18 67 14 49 17C31 20 22 33 25 46C28 60 45 63 62 67C80 71 95 79 92 96C89 112 72 119 50 116C34 114 24 106 19 95';
 
-const RIBBON_CONFIG = [
-  { id: 'r1', x: -210, color: '#7a040c', delay: 0.24, width: 12, opacity: 0.48 },
-  { id: 'r2', x: -150, color: '#e50914', delay: 0.16, width: 20, opacity: 0.78 },
-  { id: 'r3', x: -96, color: '#ff2b37', delay: 0.1, width: 14, opacity: 0.65 },
-  { id: 'r4', x: -46, color: '#a80610', delay: 0.06, width: 26, opacity: 0.88 },
-  { id: 'r5', x: 0, color: '#e50914', delay: 0.02, width: 34, opacity: 0.96 },
-  { id: 'r6', x: 48, color: '#ff3d48', delay: 0.08, width: 18, opacity: 0.82 },
-  { id: 'r7', x: 102, color: '#b90712', delay: 0.14, width: 24, opacity: 0.72 },
-  { id: 'r8', x: 158, color: '#e50914', delay: 0.2, width: 14, opacity: 0.56 },
-  { id: 'r9', x: 218, color: '#6b030a', delay: 0.26, width: 12, opacity: 0.44 },
+// Lightweight GPU-only vertical gradient streaks (zero animated blur filters for 60fps on mobile WebView)
+const LIGHT_STREAKS = [
+  { id: 's1', x: -185, width: 22, color: 'rgba(139, 6, 14, 0.55)', delay: 0.08 },
+  { id: 's2', x: -120, width: 34, color: 'rgba(229, 9, 20, 0.72)', delay: 0.04 },
+  { id: 's3', x: -58, width: 26, color: 'rgba(255, 65, 76, 0.62)', delay: 0.02 },
+  { id: 's4', x: 0, width: 42, color: 'rgba(229, 9, 20, 0.78)', delay: 0 },
+  { id: 's5', x: 60, width: 28, color: 'rgba(255, 72, 82, 0.64)', delay: 0.03 },
+  { id: 's6', x: 124, width: 34, color: 'rgba(201, 7, 17, 0.68)', delay: 0.06 },
+  { id: 's7', x: 190, width: 22, color: 'rgba(122, 4, 12, 0.5)', delay: 0.1 },
 ];
 
 interface NetflixIntroProps {
@@ -86,8 +85,13 @@ function playStreamVaultIntroSound(): () => void {
     delayR.connect(delayGain);
     delayGain.connect(compressor);
 
-    // Helper for deep percussive drum hit
-    const triggerImpact = (startAt: number, startHz: number, endHz: number, peak: number, dur: number) => {
+    const triggerImpact = (
+      startAt: number,
+      startHz: number,
+      endHz: number,
+      peak: number,
+      dur: number,
+    ) => {
       if (!ctx) return;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -103,7 +107,6 @@ function playStreamVaultIntroSound(): () => void {
       osc.stop(startAt + dur + 0.05);
     };
 
-    // Short tactile noise burst for drum stick attack
     const noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.12), ctx.sampleRate);
     const noiseData = noiseBuf.getChannelData(0);
     for (let i = 0; i < noiseData.length; i += 1) {
@@ -126,18 +129,17 @@ function playStreamVaultIntroSound(): () => void {
       src.start(startAt);
     };
 
-    // "TA" — tight cinematic first hit
+    // "TA" — tight first beat
     const taAt = now + 0.06;
     triggerImpact(taAt, 132, 46, 0.72, 0.28);
     triggerThudTexture(taAt, 260, 0.26);
 
-    // "DUM" — monumental sub drop + lush brassy swell chord
+    // "DUM" — deep cinema sub drop + lush brassy swell chord
     const dumAt = now + 0.4;
     triggerImpact(dumAt, 110, 36.7, 0.95, 1.9);
     triggerImpact(dumAt, 220, 73.42, 0.42, 0.48);
     triggerThudTexture(dumAt, 190, 0.34);
 
-    // Resonant low-pass filter opening across the D-major cinema bloom
     const chordFilter = ctx.createBiquadFilter();
     chordFilter.type = 'lowpass';
     chordFilter.frequency.setValueAtTime(300, dumAt);
@@ -177,7 +179,7 @@ function playStreamVaultIntroSound(): () => void {
         void ctx.close().catch(() => {});
       }
       ctx = null;
-    }, 2900);
+    }, 2800);
   } catch {
     // Web Audio unavailable or blocked; keep visual intro seamless
   }
@@ -195,12 +197,19 @@ export function NetflixIntro({ onComplete }: NetflixIntroProps) {
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    removeBootCurtain();
+    // Remove static #sv-boot-curtain on the next paint frame for a zero-blink handoff
+    const rafId = window.requestAnimationFrame(() => {
+      removeBootCurtain();
+    });
     try {
       window.sessionStorage.setItem(INTRO_SESSION_KEY, '1');
     } catch {
       // Ignore storage failures
     }
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      removeBootCurtain();
+    };
   }, []);
 
   useEffect(() => {
@@ -209,7 +218,7 @@ export function NetflixIntro({ onComplete }: NetflixIntroProps) {
   }, [prefersReduced]);
 
   useEffect(() => {
-    const durationMs = prefersReduced ? 550 : 2550;
+    const durationMs = prefersReduced ? 480 : 2100;
     const hideTimer = window.setTimeout(() => {
       setVisible(false);
     }, durationMs);
@@ -224,186 +233,167 @@ export function NetflixIntro({ onComplete }: NetflixIntroProps) {
           role="presentation"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: prefersReduced ? 0.22 : 0.5, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: prefersReduced ? 0.22 : 0.45, ease: [0.22, 1, 0.36, 1] }}
           className="fixed inset-0 z-[100] flex cursor-default items-center justify-center overflow-hidden bg-[#050507] select-none"
         >
-          {/* Ambient radial crimson cinema bloom synced to TA-DUM */}
+          {/* Smooth radial crimson cinema bloom (GPU transform + opacity only) */}
           <motion.div
             aria-hidden="true"
-            initial={{ opacity: 0.42, scale: 0.92 }}
+            initial={{ opacity: 1, scale: 1 }}
             animate={
               prefersReduced
-                ? { opacity: 0.45, scale: 1 }
-                : {
-                    opacity: [0.42, 0.65, 0.48, 0.95, 0.7],
-                    scale: [0.92, 1.08, 1.04, 1.55, 1.9],
-                  }
+                ? { opacity: 1, scale: 1 }
+                : { opacity: [1, 1, 0.55], scale: [1, 1.48, 1.78] }
             }
             transition={{
-              duration: prefersReduced ? 0.35 : 2.45,
-              times: prefersReduced ? undefined : [0, 0.16, 0.28, 0.62, 1],
-              ease: [0.16, 1, 0.3, 1],
+              duration: prefersReduced ? 0.3 : 2.05,
+              times: prefersReduced ? undefined : [0, 0.55, 1],
+              ease: [0.22, 1, 0.36, 1],
             }}
-            className="pointer-events-none absolute h-[540px] w-[540px] rounded-full bg-[radial-gradient(circle,rgba(229,9,20,0.48)_0%,rgba(139,6,14,0.2)_42%,rgba(5,5,7,0)_74%)]"
+            className="pointer-events-none absolute h-[520px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(229,9,20,0.36)_0%,rgba(139,6,14,0.14)_44%,rgba(5,5,7,0)_72%)] will-change-transform"
           />
 
-          {/* Sweeping cinema ribbon light bars launching on the DUM hit */}
+          {/* Silky 60fps pre-feathered gradient light streaks (no expensive blur() filter animation) */}
           {!prefersReduced && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 flex items-center justify-center"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
             >
-              {RIBBON_CONFIG.map((ribbon) => (
+              {LIGHT_STREAKS.map((streak) => (
                 <motion.span
-                  key={ribbon.id}
-                  initial={{ opacity: 0, scaleY: 0.18, scaleX: 1, x: 0 }}
+                  key={streak.id}
+                  initial={{ opacity: 0, x: 0, scaleX: 0.7, scaleY: 0.35 }}
                   animate={{
-                    opacity: [0, ribbon.opacity, ribbon.opacity * 0.9, 0],
-                    scaleY: [0.18, 1.25, 1.48, 1.85],
-                    scaleX: [1, 1.25, 2.4, 4.8],
-                    x: [0, ribbon.x * 0.42, ribbon.x * 1.8, ribbon.x * 3.5],
+                    opacity: [0, 0.85, 0],
+                    x: [0, streak.x * 2.1],
+                    scaleX: [0.7, 2.8],
+                    scaleY: [0.35, 1.35],
                   }}
                   transition={{
-                    duration: 1.75,
-                    delay: 0.42 + ribbon.delay * 0.42,
-                    times: [0, 0.24, 0.62, 1],
+                    duration: 1.45,
+                    delay: 0.36 + streak.delay,
+                    times: [0, 0.35, 1],
                     ease: [0.22, 1, 0.36, 1],
                   }}
                   style={{
-                    width: `${ribbon.width}px`,
-                    height: '68vh',
-                    background: `linear-gradient(180deg, rgba(5,5,7,0) 0%, ${ribbon.color} 26%, #ff4752 50%, ${ribbon.color} 74%, rgba(5,5,7,0) 100%)`,
+                    width: `${streak.width}px`,
+                    height: '72vh',
+                    background: `linear-gradient(90deg, rgba(5,5,7,0) 0%, ${streak.color} 50%, rgba(5,5,7,0) 100%)`,
+                    maskImage:
+                      'linear-gradient(180deg, transparent 0%, black 22%, black 78%, transparent 100%)',
+                    WebkitMaskImage:
+                      'linear-gradient(180deg, transparent 0%, black 22%, black 78%, transparent 100%)',
                   }}
-                  className="absolute rounded-full blur-[7px]"
+                  className="absolute will-change-transform"
                 />
               ))}
             </div>
           )}
 
-          {/* Subtle horizontal lens flash on the DUM hit */}
+          {/* Subtle horizontal crimson gleam synced with the DUM swell */}
           {!prefersReduced && (
             <motion.div
               aria-hidden="true"
-              initial={{ opacity: 0, scaleX: 0.1 }}
-              animate={{ opacity: [0, 0.85, 0], scaleX: [0.1, 1.35, 1.9] }}
-              transition={{ duration: 0.95, delay: 0.4, times: [0, 0.28, 1], ease: [0.16, 1, 0.3, 1] }}
-              className="pointer-events-none absolute h-[3px] w-[82vw] max-w-3xl rounded-full bg-gradient-to-r from-transparent via-[#ff4b56] to-transparent blur-[1px]"
+              initial={{ opacity: 0, scaleX: 0.12 }}
+              animate={{ opacity: [0, 0.9, 0], scaleX: [0.12, 1.55] }}
+              transition={{
+                duration: 1.1,
+                delay: 0.38,
+                times: [0, 0.32, 1],
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              className="pointer-events-none absolute h-[2px] w-[78vw] max-w-2xl rounded-full bg-gradient-to-r from-transparent via-[#ff4b56] to-transparent will-change-transform"
             />
           )}
 
-          {/* Center Monumental Sculpted Crimson "S" + StreamVault Lockup */}
+          {/* Pixel-locked StreamVault "S" Monogram + Wordmark — smooth monotonic dolly zoom */}
           <motion.div
-            initial={prefersReduced ? { opacity: 1 } : { opacity: 1, scale: 0.96 }}
-            animate={
-              prefersReduced
-                ? { opacity: 1 }
-                : {
-                    opacity: [1, 1, 1, 1, 0.96],
-                    scale: [0.96, 1.06, 1.02, 1.14, 1.32],
-                  }
-            }
+            initial={{ opacity: 1, scale: 1 }}
+            animate={prefersReduced ? { opacity: 1, scale: 1 } : { opacity: 1, scale: 1.24 }}
             transition={{
-              duration: prefersReduced ? 0.3 : 2.35,
-              times: prefersReduced ? undefined : [0, 0.14, 0.24, 0.68, 1],
-              ease: [0.16, 1, 0.3, 1],
+              duration: prefersReduced ? 0.3 : 2.05,
+              ease: [0.22, 1, 0.36, 1],
             }}
-            className="relative z-10 flex flex-col items-center px-6 text-center"
+            className="relative z-10 flex flex-col items-center px-6 text-center will-change-transform"
           >
-            {/* Sculpted 3D Folded Ribbon "S" Monogram */}
-            <motion.svg
-              width="96"
-              height="106"
+            {/* Identical 108x118 dimensions and SVG paths as #sv-boot-curtain (zero jump!) */}
+            <svg
+              width="108"
+              height="118"
               viewBox="0 0 120 132"
               fill="none"
               aria-hidden="true"
-              className="drop-shadow-[0_14px_42px_rgba(229,9,20,0.58)] sm:h-[126px] sm:w-[114px]"
+              className="block"
             >
               <defs>
-                <linearGradient id="svIntroSBase" x1="20" y1="16" x2="96" y2="116" gradientUnits="userSpaceOnUse">
+                <linearGradient
+                  id="svIntroSBase"
+                  x1="20"
+                  y1="16"
+                  x2="96"
+                  y2="116"
+                  gradientUnits="userSpaceOnUse"
+                >
                   <stop offset="0%" stopColor="#ff3b46" />
-                  <stop offset="46%" stopColor="#e50914" />
-                  <stop offset="100%" stopColor="#85040b" />
+                  <stop offset="48%" stopColor="#e50914" />
+                  <stop offset="100%" stopColor="#8b040c" />
                 </linearGradient>
-                <linearGradient id="svIntroSFold" x1="24" y1="44" x2="92" y2="96" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#6e0309" stopOpacity="0.65" />
-                  <stop offset="50%" stopColor="#e50914" stopOpacity="0" />
-                  <stop offset="100%" stopColor="#ff6b74" stopOpacity="0.28" />
-                </linearGradient>
-                <linearGradient id="svIntroSHighlight" x1="30" y1="14" x2="88" y2="118" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#ffb3b8" stopOpacity="0.8" />
-                  <stop offset="48%" stopColor="#ff2b37" stopOpacity="0.2" />
-                  <stop offset="100%" stopColor="#ffffff" stopOpacity="0.38" />
+                <linearGradient
+                  id="svIntroSHighlight"
+                  x1="30"
+                  y1="14"
+                  x2="88"
+                  y2="118"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor="#ffb3b8" stopOpacity="0.72" />
+                  <stop offset="45%" stopColor="#ff2b37" stopOpacity="0.16" />
+                  <stop offset="100%" stopColor="#ffffff" stopOpacity="0.28" />
                 </linearGradient>
               </defs>
 
-              {/* Deep burgundy 3D extrusion shadow */}
               <path
                 d={S_RIBBON_PATH}
                 transform="translate(2.5 3.5)"
                 stroke="#460106"
-                strokeWidth="25"
+                strokeWidth="24"
                 strokeLinecap="butt"
+                strokeLinejoin="round"
               />
-
-              {/* Primary crimson ribbon S */}
-              <motion.path
+              <path
                 d={S_RIBBON_PATH}
                 stroke="url(#svIntroSBase)"
                 strokeWidth="22"
                 strokeLinecap="butt"
-                initial={prefersReduced ? { pathLength: 1 } : { pathLength: 0.92 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                strokeLinejoin="round"
               />
-
-              {/* Center folded ribbon shade for dimensional depth */}
-              <path
-                d="M25 46C28 60 45 63 62 67C80 71 95 79 92 96"
-                stroke="url(#svIntroSFold)"
-                strokeWidth="22"
-                strokeLinecap="butt"
-              />
-
-              {/* Upper glossy specular highlight edge */}
               <path
                 d="M84 27C77 18 63 16 49 19C35 21 28 31 30 41C33 52 47 55 62 59"
                 stroke="url(#svIntroSHighlight)"
-                strokeWidth="4"
+                strokeWidth="3.5"
                 strokeLinecap="round"
               />
+            </svg>
 
-              {/* Lower tail subtle inner sheen */}
-              <path
-                d="M64 73C77 77 86 83 84 95C81 106 67 112 51 110"
-                stroke="#ff8a91"
-                strokeOpacity="0.35"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </motion.svg>
-
-            {/* Wordmark */}
-            <div className="mt-3.5 font-display text-4xl font-bold tracking-[0.06em] text-white sm:text-6xl">
+            <div className="mt-[14px] font-display text-[42px] leading-[1.05] font-bold tracking-[0.055em] text-white">
               <span className="text-[#e50914]">Stream</span>
               <span>Vault</span>
             </div>
 
-            {/* Subtle crimson cinema projector horizon line */}
             <motion.div
               aria-hidden="true"
-              initial={prefersReduced ? { scaleX: 1, opacity: 0.7 } : { scaleX: 0, opacity: 0 }}
+              initial={{ opacity: 1, scaleX: 1 }}
               animate={
                 prefersReduced
-                  ? { scaleX: 1, opacity: 0.7 }
-                  : { scaleX: [0, 1, 1.45], opacity: [0, 1, 0] }
+                  ? { opacity: 0.55, scaleX: 1 }
+                  : { opacity: [1, 0.9, 0], scaleX: [1, 1.35, 1.7] }
               }
               transition={{
-                duration: 1.65,
-                delay: 0.38,
-                times: [0, 0.45, 1],
-                ease: [0.16, 1, 0.3, 1],
+                duration: prefersReduced ? 0.3 : 1.7,
+                times: prefersReduced ? undefined : [0, 0.45, 1],
+                ease: [0.22, 1, 0.36, 1],
               }}
-              className="mt-3.5 h-[2px] w-52 origin-center rounded-full bg-gradient-to-r from-transparent via-[#e50914] to-transparent sm:w-72"
+              className="mt-[14px] h-[2px] w-[180px] origin-center rounded-full bg-gradient-to-r from-transparent via-[#e50914]/70 to-transparent will-change-transform"
             />
           </motion.div>
         </motion.div>

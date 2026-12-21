@@ -219,7 +219,7 @@ export function loadSavedSettings(): AppSettings {
       typeof parsed.useRelay === 'boolean' ? parsed.useRelay : baseDefaults.useRelay;
 
     // One-time migration: switch existing installs to Direct mode default.
-    // Relay mode is now owner-controlled (ZecarxusXD) or unlocked via a one-time access code.
+    // Relay mode is now owner-controlled (@zecarxus) or unlocked via a one-time access code.
     if (!window.localStorage.getItem(DIRECT_DEFAULT_MIGRATION_KEY)) {
       useRelay = false;
       window.localStorage.setItem(DIRECT_DEFAULT_MIGRATION_KEY, '1');

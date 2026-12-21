@@ -97941,6 +97941,11 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 				hlsRef.current.destroy();
 				hlsRef.current = null;
 			}
+			try {
+				videoEl.pause();
+				videoEl.removeAttribute("src");
+				videoEl.load();
+			} catch {}
 		};
 	}, [
 		activeSourceUrl,
@@ -99022,7 +99027,7 @@ function buildDirectStreamVideo(stream, rawUrl) {
 		host
 	};
 }
-function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRelay, onRelaySessionBind, onRelaySessionEnd, onOpenCast, onVideoElementReady, onRecordHistory, onOpenInExtractor, onOpenHistory, onShareMovieToChat, favoriteTeams, onToggleFavoriteTeam, rustPreferences, onUpdateRustPreferences, browserPermission, onRequestBrowserPermission, onSendTestNotification, externalPlayRequest, externalRustMatchRequest }) {
+function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRelay, onRelaySessionBind, onRelaySessionEnd, onOpenCast, onVideoElementReady, onRecordHistory, onOpenInExtractor, onOpenHistory, onShareMovieToChat, favoriteTeams, onToggleFavoriteTeam, rustPreferences, onUpdateRustPreferences, browserPermission, onRequestBrowserPermission, onSendTestNotification, externalPlayRequest, onConsumeExternalPlayRequest, externalRustMatchRequest, onConsumeExternalRustMatchRequest }) {
 	const [source, setSource] = (0, import_react.useState)("horizon");
 	const [activeFilter, setActiveFilter] = (0, import_react.useState)(DEFAULT_FILTER);
 	const [searchInput, setSearchInput] = (0, import_react.useState)("");
@@ -99051,6 +99056,50 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 	const [rustLiveError, setRustLiveError] = (0, import_react.useState)(null);
 	const [rustLiveUpdated, setRustLiveUpdated] = (0, import_react.useState)(null);
 	const [rustLiveCheckedAt, setRustLiveCheckedAt] = (0, import_react.useState)(null);
+	const inspectSeqRef = (0, import_react.useRef)(0);
+	const inspectAbortRef = (0, import_react.useRef)(null);
+	const catalogSeqRef = (0, import_react.useRef)(0);
+	const rustLiveSeqRef = (0, import_react.useRef)(0);
+	const sourceRef = (0, import_react.useRef)(source);
+	const lastPlayNonceRef = (0, import_react.useRef)(null);
+	const lastMatchNonceRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		sourceRef.current = source;
+	}, [source]);
+	const closeMoviePlayer = (0, import_react.useCallback)(() => {
+		inspectSeqRef.current += 1;
+		if (inspectAbortRef.current) {
+			inspectAbortRef.current.abort();
+			inspectAbortRef.current = null;
+		}
+		setInspectLoading(false);
+		setInspectData(null);
+		setActiveVideo(null);
+		setInspectError(null);
+		setSelectedTitle(null);
+		onVideoElementReady(null);
+	}, [onVideoElementReady]);
+	const closeRustPlayer = (0, import_react.useCallback)(() => {
+		rustLiveSeqRef.current += 1;
+		setSelectedMatch(null);
+		setActiveRustStream(null);
+		setMatchLiveStreams([]);
+		setRustLiveError(null);
+		setRustLiveLoading(false);
+		setUseBackupStream(false);
+		onVideoElementReady(null);
+	}, [onVideoElementReady]);
+	(0, import_react.useEffect)(() => {
+		return () => {
+			inspectSeqRef.current += 1;
+			rustLiveSeqRef.current += 1;
+			catalogSeqRef.current += 1;
+			if (inspectAbortRef.current) {
+				inspectAbortRef.current.abort();
+				inspectAbortRef.current = null;
+			}
+		};
+	}, []);
 	const availableTeams = (0, import_react.useMemo)(() => {
 		const map = /* @__PURE__ */ new Map();
 		for (const league of catalog?.sportsStandings || []) for (const row of league.rows) {
@@ -99091,6 +99140,7 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [drawerOpen]);
 	const fetchCatalog = (0, import_react.useCallback)(async (nextSource, nextFilter, nextQuery, nextPage) => {
+		const reqId = ++catalogSeqRef.current;
 		setCatalogLoading(true);
 		setCatalogError(null);
 		try {
@@ -99104,15 +99154,18 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 			if (nextFilter.genre) params.set("genre", nextFilter.genre);
 			if (nextQuery) params.set("q", nextQuery);
 			const payload = await safeFetchJson(`/api/catalog?${params.toString()}`, void 0, "Could not load titles from this source.");
+			if (catalogSeqRef.current !== reqId) return;
 			setCatalog(payload);
 			setBrokenPosters({});
 		} catch (err) {
+			if (catalogSeqRef.current !== reqId) return;
 			setCatalogError(err instanceof Error ? err.message : "Unable to load catalog.");
 		} finally {
-			setCatalogLoading(false);
+			if (catalogSeqRef.current === reqId) setCatalogLoading(false);
 		}
 	}, []);
 	const refreshRustLiveFeeds = (0, import_react.useCallback)(async (match, force = false) => {
+		const reqId = ++rustLiveSeqRef.current;
 		setRustLiveLoading(true);
 		setRustLiveError(null);
 		try {
@@ -99124,6 +99177,7 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 			}
 			const qs = params.toString();
 			const data = await safeFetchJson(`/api/rust-live${qs ? `?${qs}` : ""}`, void 0, "Could not check live feeds right now.");
+			if (rustLiveSeqRef.current !== reqId) return;
 			setGlobalLiveStreams(Array.isArray(data.streams) ? data.streams : []);
 			setRustLiveUpdated(data.updated || null);
 			setRustLiveCheckedAt(data.checkedAt || (/* @__PURE__ */ new Date()).toISOString());
@@ -99136,9 +99190,10 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 				});
 			}
 		} catch (err) {
+			if (rustLiveSeqRef.current !== reqId) return;
 			setRustLiveError(err instanceof Error ? err.message : "Could not check live feeds right now.");
 		} finally {
-			setRustLiveLoading(false);
+			if (rustLiveSeqRef.current === reqId) setRustLiveLoading(false);
 		}
 	}, []);
 	(0, import_react.useEffect)(() => {
@@ -99158,39 +99213,60 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 		setDrawerOpen(false);
 		if (source === "rust" && nextFilter.category === "live") refreshRustLiveFeeds(null, false);
 	};
-	const loadPlayablePage = (0, import_react.useCallback)(async (targetUrl, displayTitle, sourceOrigin = source, posterOverride) => {
-		setSelectedMatch(null);
-		setActiveRustStream(null);
-		setMatchLiveStreams([]);
+	const loadPlayablePage = (0, import_react.useCallback)(async (targetUrl, displayTitle, sourceOrigin, posterOverride) => {
+		const origin = sourceOrigin || sourceRef.current;
+		const reqId = ++inspectSeqRef.current;
+		if (inspectAbortRef.current) inspectAbortRef.current.abort();
+		const controller = new AbortController();
+		inspectAbortRef.current = controller;
+		closeRustPlayer();
+		setInspectData(null);
+		setActiveVideo(null);
 		setSelectedTitle(displayTitle || "Loading stream…");
-		setSelectedSource(sourceOrigin);
+		setSelectedSource(origin);
 		setInspectLoading(true);
 		setInspectError(null);
 		try {
 			const payload = await safeFetchJson("/api/inspect", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ url: targetUrl })
+				body: JSON.stringify({ url: targetUrl }),
+				signal: controller.signal
 			}, "Could not load video stream.");
+			if (controller.signal.aborted || inspectSeqRef.current !== reqId) return;
 			setInspectData(payload);
 			setSelectedTitle(payload.pageTitle || displayTitle || "Stream");
 			setActiveVideo(payload.videos[0] || null);
 			if (!payload.videos.length) setInspectError("No direct video stream was exposed on this page yet. Try switching episode or opening in Extractor.");
-			onRecordHistory(payload, sourceOrigin, posterOverride);
+			onRecordHistory(payload, origin, posterOverride);
 		} catch (err) {
+			if (controller.signal.aborted || inspectSeqRef.current !== reqId) return;
 			setInspectError(err instanceof Error ? err.message : "Failed to load video.");
 		} finally {
-			setInspectLoading(false);
+			if (inspectSeqRef.current === reqId) {
+				inspectAbortRef.current = null;
+				setInspectLoading(false);
+			}
 		}
-	}, [source, onRecordHistory]);
+	}, [closeRustPlayer, onRecordHistory]);
 	(0, import_react.useEffect)(() => {
 		if (!externalPlayRequest) return;
-		loadPlayablePage(externalPlayRequest.url, externalPlayRequest.title, externalPlayRequest.source || "horizon", externalPlayRequest.posterUrl);
+		if (lastPlayNonceRef.current === externalPlayRequest.nonce) return;
+		lastPlayNonceRef.current = externalPlayRequest.nonce;
+		const reqSource = externalPlayRequest.source || "horizon";
+		setSource(reqSource);
+		setOpenAccordion(reqSource === "rust" ? "favorites" : "categories");
+		loadPlayablePage(externalPlayRequest.url, externalPlayRequest.title, reqSource, externalPlayRequest.posterUrl);
+		onConsumeExternalPlayRequest?.();
 		window.scrollTo({
 			top: 0,
 			behavior: "smooth"
 		});
-	}, [externalPlayRequest, loadPlayablePage]);
+	}, [
+		externalPlayRequest,
+		loadPlayablePage,
+		onConsumeExternalPlayRequest
+	]);
 	const handleSelectItem = (item) => {
 		loadPlayablePage(item.pageUrl, item.title, item.source, item.posterUrl);
 		window.scrollTo({
@@ -99210,23 +99286,17 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 	const showSpotlight = !isRust && !activeQuery && spotlightItems.length > 0;
 	const switchSource = (nextSource) => {
 		if (nextSource === source) return;
+		closeMoviePlayer();
+		closeRustPlayer();
 		setSource(nextSource);
 		setActiveFilter(DEFAULT_FILTER);
 		setActiveQuery("");
 		setSearchInput("");
 		setPage(1);
 		setOpenAccordion(nextSource === "rust" ? "favorites" : "categories");
-		if (nextSource !== "rust") {
-			setSelectedMatch(null);
-			setActiveRustStream(null);
-			setMatchLiveStreams([]);
-		}
 	};
 	const handlePlayRustMatch = (0, import_react.useCallback)((match) => {
-		setInspectData(null);
-		setActiveVideo(null);
-		setInspectError(null);
-		setSelectedTitle(null);
+		closeMoviePlayer();
 		setSelectedMatch(match);
 		setRustLiveError(null);
 		setUseBackupStream(false);
@@ -99238,13 +99308,20 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 			behavior: "smooth"
 		});
 		refreshRustLiveFeeds(match, false);
-	}, [refreshRustLiveFeeds]);
+	}, [closeMoviePlayer, refreshRustLiveFeeds]);
 	(0, import_react.useEffect)(() => {
 		if (!externalRustMatchRequest) return;
+		if (lastMatchNonceRef.current === externalRustMatchRequest.nonce) return;
+		lastMatchNonceRef.current = externalRustMatchRequest.nonce;
 		setSource("rust");
 		setOpenAccordion("favorites");
 		handlePlayRustMatch(externalRustMatchRequest.match);
-	}, [externalRustMatchRequest, handlePlayRustMatch]);
+		onConsumeExternalRustMatchRequest?.();
+	}, [
+		externalRustMatchRequest,
+		handlePlayRustMatch,
+		onConsumeExternalRustMatchRequest
+	]);
 	const activeRustStreamUrl = activeRustStream ? useBackupStream && activeRustStream.backupUrl ? activeRustStream.backupUrl : activeRustStream.url : null;
 	const activeRustDirectVideo = activeRustStream && activeRustStreamUrl && activeRustStream.kind === "direct-stream" ? buildDirectStreamVideo(activeRustStream, activeRustStreamUrl) : null;
 	const otherLiveStreams = globalLiveStreams.filter((s) => !matchLiveStreams.some((m) => m.id === s.id));
@@ -99612,13 +99689,7 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, { className: `h-3.5 w-3.5 ${rustLiveLoading ? "animate-spin" : ""}` }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: rustLiveLoading ? "Checking…" : "Check Live Feeds" })]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									onClick: () => {
-										setSelectedMatch(null);
-										setActiveRustStream(null);
-										setMatchLiveStreams([]);
-										setRustLiveError(null);
-										setUseBackupStream(false);
-									},
+									onClick: closeRustPlayer,
 									className: "rounded-lg border border-[#34245C] bg-[#0B0714]/85 p-1.5 text-purple-200/80 transition hover:border-[#A855F7] hover:text-white",
 									"aria-label": "Close live player",
 									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-4 w-4" })
@@ -99666,7 +99737,7 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 							onRelaySessionEnd,
 							onOpenCast: (el) => onOpenCast(activeRustDirectVideo, el),
 							onVideoElementReady
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						}, `${activeRustDirectVideo.id}:${activeRustDirectVideo.url}`) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "relative aspect-video w-full overflow-hidden rounded-xl border border-[#34245C] bg-black",
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("iframe", {
 								src: activeRustStreamUrl,
@@ -99779,12 +99850,7 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									onClick: () => {
-										setInspectData(null);
-										setActiveVideo(null);
-										setInspectError(null);
-										setSelectedTitle(null);
-									},
+									onClick: closeMoviePlayer,
 									className: "rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] p-1.5 text-[var(--sv-muted)] hover:text-[var(--sv-text)]",
 									"aria-label": "Close player",
 									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-4 w-4" })
@@ -99813,7 +99879,7 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 							onRelaySessionEnd,
 							onOpenCast: (el) => onOpenCast(activeVideo, el),
 							onVideoElementReady
-						}),
+						}, `${activeVideo.id}:${activeVideo.url}`),
 						inspectData && inspectData.videos.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "mt-3 flex flex-wrap items-center gap-2",
 							children: [
@@ -102589,80 +102655,57 @@ function MediaGallery({ videos, images, activeVideoId, filter, onFilterChange, o
 	});
 }
 // src/components/NetflixIntro.tsx
-var INTRO_SESSION_KEY = "streamvault_intro_seen_v2";
+var INTRO_SESSION_KEY = "streamvault_intro_seen_v3";
 var S_RIBBON_PATH = "M90 31C84 18 67 14 49 17C31 20 22 33 25 46C28 60 45 63 62 67C80 71 95 79 92 96C89 112 72 119 50 116C34 114 24 106 19 95";
-var RIBBON_CONFIG = [
+var LIGHT_STREAKS = [
 	{
-		id: "r1",
-		x: -210,
-		color: "#7a040c",
-		delay: .24,
-		width: 12,
-		opacity: .48
+		id: "s1",
+		x: -185,
+		width: 22,
+		color: "rgba(139, 6, 14, 0.55)",
+		delay: .08
 	},
 	{
-		id: "r2",
-		x: -150,
-		color: "#e50914",
-		delay: .16,
-		width: 20,
-		opacity: .78
-	},
-	{
-		id: "r3",
-		x: -96,
-		color: "#ff2b37",
-		delay: .1,
-		width: 14,
-		opacity: .65
-	},
-	{
-		id: "r4",
-		x: -46,
-		color: "#a80610",
-		delay: .06,
-		width: 26,
-		opacity: .88
-	},
-	{
-		id: "r5",
-		x: 0,
-		color: "#e50914",
-		delay: .02,
+		id: "s2",
+		x: -120,
 		width: 34,
-		opacity: .96
+		color: "rgba(229, 9, 20, 0.72)",
+		delay: .04
 	},
 	{
-		id: "r6",
-		x: 48,
-		color: "#ff3d48",
-		delay: .08,
-		width: 18,
-		opacity: .82
+		id: "s3",
+		x: -58,
+		width: 26,
+		color: "rgba(255, 65, 76, 0.62)",
+		delay: .02
 	},
 	{
-		id: "r7",
-		x: 102,
-		color: "#b90712",
-		delay: .14,
-		width: 24,
-		opacity: .72
+		id: "s4",
+		x: 0,
+		width: 42,
+		color: "rgba(229, 9, 20, 0.78)",
+		delay: 0
 	},
 	{
-		id: "r8",
-		x: 158,
-		color: "#e50914",
-		delay: .2,
-		width: 14,
-		opacity: .56
+		id: "s5",
+		x: 60,
+		width: 28,
+		color: "rgba(255, 72, 82, 0.64)",
+		delay: .03
 	},
 	{
-		id: "r9",
-		x: 218,
-		color: "#6b030a",
-		delay: .26,
-		width: 12,
-		opacity: .44
+		id: "s6",
+		x: 124,
+		width: 34,
+		color: "rgba(201, 7, 17, 0.68)",
+		delay: .06
+	},
+	{
+		id: "s7",
+		x: 190,
+		width: 22,
+		color: "rgba(122, 4, 12, 0.5)",
+		delay: .1
 	}
 ];
 function shouldShowNetflixIntro() {
@@ -102793,7 +102836,7 @@ function playStreamVaultIntroSound() {
 		closeTimer = window.setTimeout(() => {
 			if (ctx && ctx.state !== "closed") ctx.close().catch(() => {});
 			ctx = null;
-		}, 2900);
+		}, 2800);
 	} catch {}
 	return () => {
 		if (closeTimer !== null) window.clearTimeout(closeTimer);
@@ -102804,17 +102847,23 @@ function NetflixIntro({ onComplete }) {
 	const prefersReduced = useReducedMotion();
 	const [visible, setVisible] = (0, import_react.useState)(true);
 	(0, import_react.useEffect)(() => {
-		removeBootCurtain();
+		const rafId = window.requestAnimationFrame(() => {
+			removeBootCurtain();
+		});
 		try {
 			window.sessionStorage.setItem(INTRO_SESSION_KEY, "1");
 		} catch {}
+		return () => {
+			window.cancelAnimationFrame(rafId);
+			removeBootCurtain();
+		};
 	}, []);
 	(0, import_react.useEffect)(() => {
 		if (prefersReduced) return;
 		return playStreamVaultIntroSound();
 	}, [prefersReduced]);
 	(0, import_react.useEffect)(() => {
-		const durationMs = prefersReduced ? 550 : 2550;
+		const durationMs = prefersReduced ? 480 : 2100;
 		const hideTimer = window.setTimeout(() => {
 			setVisible(false);
 		}, durationMs);
@@ -102827,11 +102876,11 @@ function NetflixIntro({ onComplete }) {
 			initial: { opacity: 1 },
 			exit: { opacity: 0 },
 			transition: {
-				duration: prefersReduced ? .22 : .5,
+				duration: prefersReduced ? .22 : .45,
 				ease: [
-					.16,
+					.22,
 					1,
-					.3,
+					.36,
 					1
 				]
 			},
@@ -102840,89 +102889,66 @@ function NetflixIntro({ onComplete }) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
 					"aria-hidden": "true",
 					initial: {
-						opacity: .42,
-						scale: .92
+						opacity: 1,
+						scale: 1
 					},
 					animate: prefersReduced ? {
-						opacity: .45,
+						opacity: 1,
 						scale: 1
 					} : {
 						opacity: [
-							.42,
-							.65,
-							.48,
-							.95,
-							.7
+							1,
+							1,
+							.55
 						],
 						scale: [
-							.92,
-							1.08,
-							1.04,
-							1.55,
-							1.9
+							1,
+							1.48,
+							1.78
 						]
 					},
 					transition: {
-						duration: prefersReduced ? .35 : 2.45,
+						duration: prefersReduced ? .3 : 2.05,
 						times: prefersReduced ? void 0 : [
 							0,
-							.16,
-							.28,
-							.62,
+							.55,
 							1
 						],
 						ease: [
-							.16,
+							.22,
 							1,
-							.3,
+							.36,
 							1
 						]
 					},
-					className: "pointer-events-none absolute h-[540px] w-[540px] rounded-full bg-[radial-gradient(circle,rgba(229,9,20,0.48)_0%,rgba(139,6,14,0.2)_42%,rgba(5,5,7,0)_74%)]"
+					className: "pointer-events-none absolute h-[520px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(229,9,20,0.36)_0%,rgba(139,6,14,0.14)_44%,rgba(5,5,7,0)_72%)] will-change-transform"
 				}),
 				!prefersReduced && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					"aria-hidden": "true",
-					className: "pointer-events-none absolute inset-0 flex items-center justify-center",
-					children: RIBBON_CONFIG.map((ribbon) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.span, {
+					className: "pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden",
+					children: LIGHT_STREAKS.map((streak) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.span, {
 						initial: {
 							opacity: 0,
-							scaleY: .18,
-							scaleX: 1,
-							x: 0
+							x: 0,
+							scaleX: .7,
+							scaleY: .35
 						},
 						animate: {
 							opacity: [
 								0,
-								ribbon.opacity,
-								ribbon.opacity * .9,
+								.85,
 								0
 							],
-							scaleY: [
-								.18,
-								1.25,
-								1.48,
-								1.85
-							],
-							scaleX: [
-								1,
-								1.25,
-								2.4,
-								4.8
-							],
-							x: [
-								0,
-								ribbon.x * .42,
-								ribbon.x * 1.8,
-								ribbon.x * 3.5
-							]
+							x: [0, streak.x * 2.1],
+							scaleX: [.7, 2.8],
+							scaleY: [.35, 1.35]
 						},
 						transition: {
-							duration: 1.75,
-							delay: .42 + ribbon.delay * .42,
+							duration: 1.45,
+							delay: .36 + streak.delay,
 							times: [
 								0,
-								.24,
-								.62,
+								.35,
 								1
 							],
 							ease: [
@@ -102933,216 +102959,148 @@ function NetflixIntro({ onComplete }) {
 							]
 						},
 						style: {
-							width: `${ribbon.width}px`,
-							height: "68vh",
-							background: `linear-gradient(180deg, rgba(5,5,7,0) 0%, ${ribbon.color} 26%, #ff4752 50%, ${ribbon.color} 74%, rgba(5,5,7,0) 100%)`
+							width: `${streak.width}px`,
+							height: "72vh",
+							background: `linear-gradient(90deg, rgba(5,5,7,0) 0%, ${streak.color} 50%, rgba(5,5,7,0) 100%)`,
+							maskImage: "linear-gradient(180deg, transparent 0%, black 22%, black 78%, transparent 100%)",
+							WebkitMaskImage: "linear-gradient(180deg, transparent 0%, black 22%, black 78%, transparent 100%)"
 						},
-						className: "absolute rounded-full blur-[7px]"
-					}, ribbon.id))
+						className: "absolute will-change-transform"
+					}, streak.id))
 				}),
 				!prefersReduced && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
 					"aria-hidden": "true",
 					initial: {
 						opacity: 0,
-						scaleX: .1
+						scaleX: .12
 					},
 					animate: {
 						opacity: [
 							0,
-							.85,
+							.9,
 							0
 						],
-						scaleX: [
-							.1,
-							1.35,
-							1.9
-						]
+						scaleX: [.12, 1.55]
 					},
 					transition: {
-						duration: .95,
-						delay: .4,
+						duration: 1.1,
+						delay: .38,
 						times: [
 							0,
-							.28,
+							.32,
 							1
 						],
 						ease: [
-							.16,
+							.22,
 							1,
-							.3,
+							.36,
 							1
 						]
 					},
-					className: "pointer-events-none absolute h-[3px] w-[82vw] max-w-3xl rounded-full bg-gradient-to-r from-transparent via-[#ff4b56] to-transparent blur-[1px]"
+					className: "pointer-events-none absolute h-[2px] w-[78vw] max-w-2xl rounded-full bg-gradient-to-r from-transparent via-[#ff4b56] to-transparent will-change-transform"
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(motion.div, {
-					initial: prefersReduced ? { opacity: 1 } : {
+					initial: {
 						opacity: 1,
-						scale: .96
+						scale: 1
 					},
-					animate: prefersReduced ? { opacity: 1 } : {
-						opacity: [
-							1,
-							1,
-							1,
-							1,
-							.96
-						],
-						scale: [
-							.96,
-							1.06,
-							1.02,
-							1.14,
-							1.32
-						]
+					animate: prefersReduced ? {
+						opacity: 1,
+						scale: 1
+					} : {
+						opacity: 1,
+						scale: 1.24
 					},
 					transition: {
-						duration: prefersReduced ? .3 : 2.35,
-						times: prefersReduced ? void 0 : [
-							0,
-							.14,
-							.24,
-							.68,
-							1
-						],
+						duration: prefersReduced ? .3 : 2.05,
 						ease: [
-							.16,
+							.22,
 							1,
-							.3,
+							.36,
 							1
 						]
 					},
-					className: "relative z-10 flex flex-col items-center px-6 text-center",
+					className: "relative z-10 flex flex-col items-center px-6 text-center will-change-transform",
 					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(motion.svg, {
-							width: "96",
-							height: "106",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+							width: "108",
+							height: "118",
 							viewBox: "0 0 120 132",
 							fill: "none",
 							"aria-hidden": "true",
-							className: "drop-shadow-[0_14px_42px_rgba(229,9,20,0.58)] sm:h-[126px] sm:w-[114px]",
+							className: "block",
 							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("defs", { children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("linearGradient", {
-										id: "svIntroSBase",
-										x1: "20",
-										y1: "16",
-										x2: "96",
-										y2: "116",
-										gradientUnits: "userSpaceOnUse",
-										children: [
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
-												offset: "0%",
-												stopColor: "#ff3b46"
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
-												offset: "46%",
-												stopColor: "#e50914"
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
-												offset: "100%",
-												stopColor: "#85040b"
-											})
-										]
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("linearGradient", {
-										id: "svIntroSFold",
-										x1: "24",
-										y1: "44",
-										x2: "92",
-										y2: "96",
-										gradientUnits: "userSpaceOnUse",
-										children: [
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
-												offset: "0%",
-												stopColor: "#6e0309",
-												stopOpacity: "0.65"
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
-												offset: "50%",
-												stopColor: "#e50914",
-												stopOpacity: "0"
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
-												offset: "100%",
-												stopColor: "#ff6b74",
-												stopOpacity: "0.28"
-											})
-										]
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("linearGradient", {
-										id: "svIntroSHighlight",
-										x1: "30",
-										y1: "14",
-										x2: "88",
-										y2: "118",
-										gradientUnits: "userSpaceOnUse",
-										children: [
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
-												offset: "0%",
-												stopColor: "#ffb3b8",
-												stopOpacity: "0.8"
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
-												offset: "48%",
-												stopColor: "#ff2b37",
-												stopOpacity: "0.2"
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
-												offset: "100%",
-												stopColor: "#ffffff",
-												stopOpacity: "0.38"
-											})
-										]
-									})
-								] }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("defs", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("linearGradient", {
+									id: "svIntroSBase",
+									x1: "20",
+									y1: "16",
+									x2: "96",
+									y2: "116",
+									gradientUnits: "userSpaceOnUse",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+											offset: "0%",
+											stopColor: "#ff3b46"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+											offset: "48%",
+											stopColor: "#e50914"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+											offset: "100%",
+											stopColor: "#8b040c"
+										})
+									]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("linearGradient", {
+									id: "svIntroSHighlight",
+									x1: "30",
+									y1: "14",
+									x2: "88",
+									y2: "118",
+									gradientUnits: "userSpaceOnUse",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+											offset: "0%",
+											stopColor: "#ffb3b8",
+											stopOpacity: "0.72"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+											offset: "45%",
+											stopColor: "#ff2b37",
+											stopOpacity: "0.16"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+											offset: "100%",
+											stopColor: "#ffffff",
+											stopOpacity: "0.28"
+										})
+									]
+								})] }),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
 									d: S_RIBBON_PATH,
 									transform: "translate(2.5 3.5)",
 									stroke: "#460106",
-									strokeWidth: "25",
-									strokeLinecap: "butt"
+									strokeWidth: "24",
+									strokeLinecap: "butt",
+									strokeLinejoin: "round"
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.path, {
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
 									d: S_RIBBON_PATH,
 									stroke: "url(#svIntroSBase)",
 									strokeWidth: "22",
 									strokeLinecap: "butt",
-									initial: prefersReduced ? { pathLength: 1 } : { pathLength: .92 },
-									animate: { pathLength: 1 },
-									transition: {
-										duration: .45,
-										ease: [
-											.16,
-											1,
-											.3,
-											1
-										]
-									}
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
-									d: "M25 46C28 60 45 63 62 67C80 71 95 79 92 96",
-									stroke: "url(#svIntroSFold)",
-									strokeWidth: "22",
-									strokeLinecap: "butt"
+									strokeLinejoin: "round"
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
 									d: "M84 27C77 18 63 16 49 19C35 21 28 31 30 41C33 52 47 55 62 59",
 									stroke: "url(#svIntroSHighlight)",
-									strokeWidth: "4",
-									strokeLinecap: "round"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
-									d: "M64 73C77 77 86 83 84 95C81 106 67 112 51 110",
-									stroke: "#ff8a91",
-									strokeOpacity: "0.35",
-									strokeWidth: "2.5",
+									strokeWidth: "3.5",
 									strokeLinecap: "round"
 								})
 							]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "mt-3.5 font-display text-4xl font-bold tracking-[0.06em] text-white sm:text-6xl",
+							className: "mt-[14px] font-display text-[42px] leading-[1.05] font-bold tracking-[0.055em] text-white",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "text-[#e50914]",
 								children: "Stream"
@@ -103150,44 +103108,40 @@ function NetflixIntro({ onComplete }) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(motion.div, {
 							"aria-hidden": "true",
-							initial: prefersReduced ? {
-								scaleX: 1,
-								opacity: .7
-							} : {
-								scaleX: 0,
-								opacity: 0
+							initial: {
+								opacity: 1,
+								scaleX: 1
 							},
 							animate: prefersReduced ? {
-								scaleX: 1,
-								opacity: .7
+								opacity: .55,
+								scaleX: 1
 							} : {
-								scaleX: [
-									0,
-									1,
-									1.45
-								],
 								opacity: [
-									0,
 									1,
+									.9,
 									0
+								],
+								scaleX: [
+									1,
+									1.35,
+									1.7
 								]
 							},
 							transition: {
-								duration: 1.65,
-								delay: .38,
-								times: [
+								duration: prefersReduced ? .3 : 1.7,
+								times: prefersReduced ? void 0 : [
 									0,
 									.45,
 									1
 								],
 								ease: [
-									.16,
+									.22,
 									1,
-									.3,
+									.36,
 									1
 								]
 							},
-							className: "mt-3.5 h-[2px] w-52 origin-center rounded-full bg-gradient-to-r from-transparent via-[#e50914] to-transparent sm:w-72"
+							className: "mt-[14px] h-[2px] w-[180px] origin-center rounded-full bg-gradient-to-r from-transparent via-[#e50914]/70 to-transparent will-change-transform"
 						})
 					]
 				})
@@ -103680,7 +103634,7 @@ function OfflineIndicator() {
 	});
 }
 // src/utils/relayCodes.ts
-var RELAY_OWNER_USERNAME = "zecarxusxd";
+var RELAY_OWNER_USERNAME = "zecarxus";
 var RELAY_CODE_REGEX = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
 var CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 function isRelayOwnerProfile(profile) {
@@ -103771,7 +103725,7 @@ async function redeemRelayCode(rawCode, uid) {
 			if (!snap.exists()) return {
 				ok: false,
 				reason: "not-found",
-				message: "Code not found. Check the spelling or ask @ZecarxusXD for a new code."
+				message: "Code not found. Check the spelling or ask @zecarxus for a new code."
 			};
 			if (snap.data().used === true) return {
 				ok: false,
@@ -103880,7 +103834,7 @@ function RelayCodeModal({ isOpen, onClose, userUid, onRequireSignIn, onRedeemed 
 						"Ask ",
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "font-mono font-semibold text-[var(--sv-text)]",
-							children: "@ZecarxusXD"
+							children: "@zecarxus"
 						}),
 						" ",
 						"for a single-use code. Each code unlocks Server Relay for",
@@ -104513,7 +104467,7 @@ function SettingsModal({ isOpen, onClose, settings, onUpdateSettings, onOpenInst
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ToggleRow, {
 									label: "Ad-Free Server Relay",
-									description: isOwner ? "Direct mode is default. Owner access (@ZecarxusXD) can toggle Server Relay anytime." : relaySwitchChecked ? relayPassArmed ? "1-time Relay pass ready — applies to your next watch, then returns to Direct." : "Active for this watch session. Turning off returns to Direct mode." : "Direct mode is default. Turn on with a 1-time access code from @ZecarxusXD.",
+									description: isOwner ? "Direct mode is default. Owner access (@zecarxus) can toggle Server Relay anytime." : relaySwitchChecked ? relayPassArmed ? "1-time Relay pass ready — applies to your next watch, then returns to Direct." : "Active for this watch session. Turning off returns to Direct mode." : "Direct mode is default. Turn on with a 1-time access code from @zecarxus.",
 									checked: relaySwitchChecked,
 									onChange: (nextRelay) => {
 										if (onRequestRelayToggle) onRequestRelayToggle(nextRelay);
@@ -106113,7 +106067,9 @@ function App() {
 						onRequestBrowserPermission: handleRequestBrowserPermission,
 						onSendTestNotification: handleSendTestNotification,
 						externalPlayRequest: browsePlayRequest,
-						externalRustMatchRequest
+						onConsumeExternalPlayRequest: () => setBrowsePlayRequest(null),
+						externalRustMatchRequest,
+						onConsumeExternalRustMatchRequest: () => setExternalRustMatchRequest(null)
 					}),
 					section === "extractor" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {

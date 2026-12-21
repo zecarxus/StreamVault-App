@@ -375,12 +375,12 @@ export function SettingsModal({
               label="Ad-Free Server Relay"
               description={
                 isOwner
-                  ? 'Direct mode is default. Owner access (@ZecarxusXD) can toggle Server Relay anytime.'
+                  ? 'Direct mode is default. Owner access (@zecarxus) can toggle Server Relay anytime.'
                   : relaySwitchChecked
                     ? relayPassArmed
                       ? '1-time Relay pass ready — applies to your next watch, then returns to Direct.'
                       : 'Active for this watch session. Turning off returns to Direct mode.'
-                    : 'Direct mode is default. Turn on with a 1-time access code from @ZecarxusXD.'
+                    : 'Direct mode is default. Turn on with a 1-time access code from @zecarxus.'
               }
               checked={relaySwitchChecked}
               onChange={(nextRelay) => {

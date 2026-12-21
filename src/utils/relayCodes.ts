@@ -14,7 +14,7 @@ import {
 import type { UserProfile } from '../types';
 import { OperationType, db, handleFirestoreError } from '../firebase';
 
-export const RELAY_OWNER_USERNAME = 'zecarxusxd';
+export const RELAY_OWNER_USERNAME = 'zecarxus';
 export const RELAY_CODE_REGEX = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
 export const RELAY_CODE_NOTE_MAX = 60;
 
@@ -172,7 +172,7 @@ export async function redeemRelayCode(
         return {
           ok: false as const,
           reason: 'not-found' as const,
-          message: 'Code not found. Check the spelling or ask @ZecarxusXD for a new code.',
+          message: 'Code not found. Check the spelling or ask @zecarxus for a new code.',
         };
       }
       const data = snap.data() as Record<string, unknown>;

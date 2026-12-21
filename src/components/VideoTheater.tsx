@@ -378,6 +378,13 @@ export function VideoTheater({
         hlsRef.current.destroy();
         hlsRef.current = null;
       }
+      try {
+        videoEl.pause();
+        videoEl.removeAttribute('src');
+        videoEl.load();
+      } catch {
+        // Ignore teardown errors on unmounted media element
+      }
     };
   }, [activeSourceUrl, video.format, video.mimeType, video.url, useRelay, autoFallbackUsed, allowAutoFallback, nativeRelaySupported, nativeRelayFailed]);
 

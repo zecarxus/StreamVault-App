@@ -52,7 +52,7 @@ service cloud.firestore {
     }
 
     function isRelayOwner() {
-      let ownerPath = /databases/$(database)/documents/usernames/zecarxusxd;
+      let ownerPath = /databases/$(database)/documents/usernames/zecarxus;
       return isSignedIn()
         && exists(ownerPath)
         && get(ownerPath).data.uid == request.auth.uid;

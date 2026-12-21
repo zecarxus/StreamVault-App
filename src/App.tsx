@@ -1552,7 +1552,9 @@ export function App() {
             onRequestBrowserPermission={handleRequestBrowserPermission}
             onSendTestNotification={handleSendTestNotification}
             externalPlayRequest={browsePlayRequest}
+            onConsumeExternalPlayRequest={() => setBrowsePlayRequest(null)}
             externalRustMatchRequest={externalRustMatchRequest}
+            onConsumeExternalRustMatchRequest={() => setExternalRustMatchRequest(null)}
           />
         )}
 
