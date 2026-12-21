@@ -98222,9 +98222,11 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 		const prevHtmlOverflow = document.documentElement.style.overflow;
 		document.body.style.overflow = "hidden";
 		document.documentElement.style.overflow = "hidden";
+		document.documentElement.dataset.svFullscreen = "true";
 		return () => {
 			document.body.style.overflow = prevBodyOverflow;
 			document.documentElement.style.overflow = prevHtmlOverflow;
+			delete document.documentElement.dataset.svFullscreen;
 		};
 	}, [isStageFullscreen]);
 	(0, import_react.useEffect)(() => {
@@ -98469,8 +98471,11 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 	}, []);
 	(0, import_react.useEffect)(() => clearTapTimers, [clearTapTimers]);
 	const handleStageTap = () => {
-		if (isStageFullscreen && !controlsVisible) {
-			revealFullscreenControls();
+		if (isStageFullscreen) {
+			if (controlsVisible) {
+				clearHideTimer();
+				setControlsVisible(false);
+			} else revealFullscreenControls();
 			return;
 		}
 		togglePlay();
@@ -98957,24 +98962,41 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-4 w-4 animate-spin text-[var(--sv-accent)]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Buffering…" })]
 						})
 					}),
-					isStageFullscreen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						onClick: (e) => e.stopPropagation(),
-						onPointerDown: () => revealFullscreenControls(),
-						className: `absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent pt-[max(0.75rem,env(safe-area-inset-top))] pb-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] transition-opacity duration-200 ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"}`,
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "truncate font-display text-sm font-semibold text-white sm:text-base",
-							children: video.title
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							onClick: handleFullscreen,
-							className: "inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/25 bg-black/60 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:border-[var(--sv-accent)]",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Minimize, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Exit" })]
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						onClick: (e) => e.stopPropagation(),
-						className: `absolute inset-x-0 bottom-0 transition-opacity duration-200 ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"}`,
-						children: renderControlBar(true)
-					})] }),
+					isStageFullscreen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							onClick: (e) => e.stopPropagation(),
+							onPointerDown: () => revealFullscreenControls(),
+							className: `absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent pt-[max(0.75rem,env(safe-area-inset-top))] pb-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] transition-opacity duration-200 ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"}`,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "truncate font-display text-sm font-semibold text-white sm:text-base",
+								children: video.title
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: handleFullscreen,
+								className: "inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/25 bg-black/60 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:border-[var(--sv-accent)]",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Minimize, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Exit" })]
+							})]
+						}),
+						!isBuffering && !loadError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: `pointer-events-none absolute inset-0 flex items-center justify-center transition-all duration-200 ${controlsVisible ? "scale-100 opacity-100" : "scale-95 opacity-0"}`,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: (e) => {
+									e.stopPropagation();
+									togglePlay();
+								},
+								onPointerDown: () => revealFullscreenControls(),
+								"aria-label": isPlaying ? "Pause video" : "Play video",
+								className: `inline-flex h-16 w-16 items-center justify-center rounded-full border border-white/30 bg-black/65 text-white shadow-2xl backdrop-blur-xs transition hover:scale-105 hover:border-[var(--sv-accent)] hover:bg-black/80 active:scale-95 ${controlsVisible ? "pointer-events-auto" : "pointer-events-none"}`,
+								children: isPlaying ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pause, { className: "h-7 w-7 fill-current" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { className: "h-7 w-7 translate-x-0.5 fill-current" })
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							onClick: (e) => e.stopPropagation(),
+							className: `absolute inset-x-0 bottom-0 transition-opacity duration-200 ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"}`,
+							children: renderControlBar(true)
+						})
+					] }),
 					loadError && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "absolute inset-0 flex flex-col items-center justify-center bg-black/85 p-6 text-center",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -100024,7 +100046,7 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 				})
 			]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "relative z-10 space-y-5",
+			className: "relative space-y-5",
 			children: [
 				drawerOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "fixed inset-0 z-50 flex bg-black/75 backdrop-blur-xs",

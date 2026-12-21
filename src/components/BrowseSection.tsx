@@ -861,7 +861,7 @@ export function BrowseSection({
         </div>
       )}
 
-      <div className="relative z-10 space-y-5">
+      <div className="relative space-y-5">
       {/* Slide-out Horizon / Sodium Navigation Drawer */}
       {drawerOpen && (
         <div

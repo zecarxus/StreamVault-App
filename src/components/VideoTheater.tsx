@@ -173,9 +173,11 @@ export function VideoTheater({
     const prevHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
     document.documentElement.style.overflow = 'hidden';
+    document.documentElement.dataset.svFullscreen = 'true';
     return () => {
       document.body.style.overflow = prevBodyOverflow;
       document.documentElement.style.overflow = prevHtmlOverflow;
+      delete document.documentElement.dataset.svFullscreen;
     };
   }, [isStageFullscreen]);
 
@@ -471,9 +473,14 @@ export function VideoTheater({
   useEffect(() => clearTapTimers, [clearTapTimers]);
 
   const handleStageTap = () => {
-    // In fullscreen, if controls are hidden, first tap reveals language/quality controls cleanly
-    if (isStageFullscreen && !controlsVisible) {
-      revealFullscreenControls();
+    // In fullscreen (big-player style), tapping the screen toggles overlay bars without pausing playback
+    if (isStageFullscreen) {
+      if (controlsVisible) {
+        clearHideTimer();
+        setControlsVisible(false);
+      } else {
+        revealFullscreenControls();
+      }
       return;
     }
     togglePlay();
@@ -1214,7 +1221,7 @@ export function VideoTheater({
           </div>
         )}
 
-        {/* Fullscreen Overlay Header & Custom Controls (with Language + Quality) */}
+        {/* Fullscreen Overlay Header, Center Play/Pause Button & Bottom Controls */}
         {isStageFullscreen && (
           <>
             <div
@@ -1236,6 +1243,34 @@ export function VideoTheater({
                 <span>Exit</span>
               </button>
             </div>
+
+            {/* Center Cinema Play / Pause Button */}
+            {!isBuffering && !loadError && (
+              <div
+                className={`pointer-events-none absolute inset-0 flex items-center justify-center transition-all duration-200 ${
+                  controlsVisible ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    togglePlay();
+                  }}
+                  onPointerDown={() => revealFullscreenControls()}
+                  aria-label={isPlaying ? 'Pause video' : 'Play video'}
+                  className={`inline-flex h-16 w-16 items-center justify-center rounded-full border border-white/30 bg-black/65 text-white shadow-2xl backdrop-blur-xs transition hover:scale-105 hover:border-[var(--sv-accent)] hover:bg-black/80 active:scale-95 ${
+                    controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
+                  }`}
+                >
+                  {isPlaying ? (
+                    <Pause className="h-7 w-7 fill-current" />
+                  ) : (
+                    <Play className="h-7 w-7 translate-x-0.5 fill-current" />
+                  )}
+                </button>
+              </div>
+            )}
 
             <div
               onClick={(e) => e.stopPropagation()}

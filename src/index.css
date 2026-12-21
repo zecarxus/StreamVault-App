@@ -47,3 +47,7 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+html[data-sv-fullscreen='true'] header {
+  display: none;
+}
