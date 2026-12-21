@@ -53,6 +53,7 @@ interface StreamVaultNativePluginInterface {
   cancelNotification(options: { id: number }): Promise<{ cancelled: boolean }>;
   getAppInfo(): Promise<NativeAppInfo>;
   openExternalUrl(options: { url: string }): Promise<{ opened: boolean }>;
+  setImmersiveFullscreen(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
   addListener(
     eventName: 'notificationTap',
     listenerFunc: (event: { payload?: NativeNotificationPayload; rawPayload?: string }) => void,
@@ -257,6 +258,16 @@ export async function openExternalUrlNative(url: string): Promise<boolean> {
   try {
     const res = await StreamVaultNative.openExternalUrl({ url });
     return Boolean(res?.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function setNativeImmersiveFullscreen(enabled: boolean): Promise<boolean> {
+  if (!hasNativeStreamRelay()) return false;
+  try {
+    const res = await StreamVaultNative.setImmersiveFullscreen({ enabled });
+    return Boolean(res?.enabled === enabled);
   } catch {
     return false;
   }

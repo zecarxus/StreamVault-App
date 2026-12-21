@@ -61277,6 +61277,15 @@ async function openExternalUrlNative(url) {
 		return false;
 	}
 }
+async function setNativeImmersiveFullscreen(enabled) {
+	if (!hasNativeStreamRelay()) return false;
+	try {
+		const res = await StreamVaultNative.setImmersiveFullscreen({ enabled });
+		return Boolean(res?.enabled === enabled);
+	} catch {
+		return false;
+	}
+}
 // src/utils/appUpdate.ts
 var GITHUB_REPO = "zecarxus/StreamVault-App";
 function normalizeVersion(raw) {
@@ -98476,42 +98485,90 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 			else await el.requestPictureInPicture();
 		} catch {}
 	};
+	const nativeImmersiveRef = (0, import_react.useRef)(false);
+	const enteredWebFullscreenRef = (0, import_react.useRef)(false);
+	const exitAllFullscreen = (0, import_react.useCallback)(async () => {
+		nativeImmersiveRef.current = false;
+		enteredWebFullscreenRef.current = false;
+		setIsStageFullscreen(false);
+		setIsNativeVideoFullscreen(false);
+		setNativeImmersiveFullscreen(false);
+		try {
+			if (document.fullscreenElement || document.webkitFullscreenElement) {
+				if (typeof document.exitFullscreen === "function") await document.exitFullscreen();
+				else await document.webkitExitFullscreen?.();
+			}
+		} catch {}
+		try {
+			screen.orientation.unlock?.();
+		} catch {}
+	}, []);
 	(0, import_react.useEffect)(() => {
 		const syncFullscreenState = () => {
-			const fsEl = document.fullscreenElement;
+			const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
 			const stageFs = Boolean(stageRef.current && fsEl === stageRef.current);
 			const nativeFs = Boolean(videoRef.current && fsEl === videoRef.current);
-			setIsStageFullscreen(stageFs);
-			setIsNativeVideoFullscreen(nativeFs);
-			setControlsVisible(true);
-			if (!fsEl) try {
-				screen.orientation.unlock?.();
-			} catch {}
+			if (stageFs || nativeFs) {
+				enteredWebFullscreenRef.current = true;
+				nativeImmersiveRef.current = true;
+				setIsStageFullscreen(stageFs);
+				setIsNativeVideoFullscreen(nativeFs);
+				setControlsVisible(true);
+				setNativeImmersiveFullscreen(true);
+			} else if (enteredWebFullscreenRef.current || !nativeImmersiveRef.current || !nativeRelaySupported) {
+				enteredWebFullscreenRef.current = false;
+				nativeImmersiveRef.current = false;
+				setIsStageFullscreen(false);
+				setIsNativeVideoFullscreen(false);
+				setControlsVisible(true);
+				setNativeImmersiveFullscreen(false);
+				try {
+					screen.orientation.unlock?.();
+				} catch {}
+			}
 		};
 		document.addEventListener("fullscreenchange", syncFullscreenState);
-		return () => document.removeEventListener("fullscreenchange", syncFullscreenState);
+		document.addEventListener("webkitfullscreenchange", syncFullscreenState);
+		return () => {
+			document.removeEventListener("fullscreenchange", syncFullscreenState);
+			document.removeEventListener("webkitfullscreenchange", syncFullscreenState);
+		};
+	}, [nativeRelaySupported]);
+	(0, import_react.useEffect)(() => {
+		return () => {
+			if (nativeImmersiveRef.current) {
+				nativeImmersiveRef.current = false;
+				setNativeImmersiveFullscreen(false);
+			}
+		};
 	}, []);
+	(0, import_react.useEffect)(() => {
+		if (!isStageFullscreen) return;
+		const onKeyDown = (e) => {
+			if (e.key === "Escape") exitAllFullscreen();
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [isStageFullscreen, exitAllFullscreen]);
 	const handleFullscreen = async () => {
 		const stageEl = stageRef.current;
 		const videoEl = videoRef.current;
 		if (!stageEl || !videoEl) return;
-		try {
-			if (document.fullscreenElement) {
-				await document.exitFullscreen();
-				return;
-			}
-			if (typeof stageEl.requestFullscreen === "function") {
-				await stageEl.requestFullscreen();
-				try {
-					await screen.orientation.lock?.("landscape");
-				} catch {}
-			} else if (typeof videoEl.requestFullscreen === "function") await videoEl.requestFullscreen();
-			else videoEl.webkitEnterFullscreen?.();
-		} catch {
-			try {
-				videoEl.webkitEnterFullscreen?.();
-			} catch {}
+		if (document.fullscreenElement || document.webkitFullscreenElement || isStageFullscreen) {
+			await exitAllFullscreen();
+			return;
 		}
+		nativeImmersiveRef.current = true;
+		setIsStageFullscreen(true);
+		setControlsVisible(true);
+		setNativeImmersiveFullscreen(true);
+		try {
+			if (typeof stageEl.requestFullscreen === "function") await stageEl.requestFullscreen();
+			else await stageEl.webkitRequestFullscreen?.();
+			try {
+				await screen.orientation.lock?.("landscape");
+			} catch {}
+		} catch {}
 	};
 	const handleCopyStream = async () => {
 		try {
@@ -98530,7 +98587,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 	};
 	const renderControlBar = (inFullscreenOverlay) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		onClick: (e) => e.stopPropagation(),
-		className: inFullscreenOverlay ? "bg-gradient-to-t from-black/90 via-black/65 to-transparent px-4 pt-8 pb-4 sm:px-6 sm:pb-5" : "border-t border-[var(--sv-border)] bg-[var(--sv-surface-2)] px-4 py-3",
+		className: inFullscreenOverlay ? "bg-gradient-to-t from-black/90 via-black/60 to-transparent pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]" : "border-t border-[var(--sv-border)] bg-[var(--sv-surface-2)] px-4 py-3",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 			type: "range",
 			min: 0,
@@ -98543,9 +98600,9 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 			style: { accentColor: "var(--sv-accent)" },
 			className: `h-1.5 w-full cursor-pointer appearance-none rounded-lg disabled:cursor-default ${inFullscreenOverlay ? "bg-white/30" : "bg-[var(--sv-border)]"}`
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "mt-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3",
+			className: inFullscreenOverlay ? "mt-2.5 flex flex-nowrap items-center justify-between gap-2 overflow-x-auto pb-0.5" : "mt-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex items-center gap-1.5 sm:gap-2",
+				className: "flex shrink-0 items-center gap-1.5",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -98585,11 +98642,11 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 							onChange: (e) => handleVolumeChange(Number(e.target.value)),
 							"aria-label": "Volume",
 							style: { accentColor: "var(--sv-accent)" },
-							className: `hidden h-1 w-20 cursor-pointer appearance-none rounded-lg sm:block ${inFullscreenOverlay ? "bg-white/30" : "bg-[var(--sv-border)]"}`
+							className: `hidden h-1 w-20 cursor-pointer appearance-none rounded-lg lg:block ${inFullscreenOverlay ? "bg-white/30" : "bg-[var(--sv-border)]"}`
 						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: `ml-1 font-mono text-xs tabular-nums ${inFullscreenOverlay ? "text-white/90" : "text-[var(--sv-muted)]"}`,
+						className: `ml-0.5 whitespace-nowrap font-mono text-[11px] tabular-nums sm:text-xs ${inFullscreenOverlay ? "text-white/90" : "text-[var(--sv-muted)]"}`,
 						children: [
 							formatTime(currentTime),
 							" /",
@@ -98599,7 +98656,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 					})
 				]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex flex-wrap items-center gap-1.5",
+				className: `flex shrink-0 items-center gap-1.5 ${inFullscreenOverlay ? "flex-nowrap" : "flex-wrap"}`,
 				children: [
 					audioTracks.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 						className: `inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs ${inFullscreenOverlay ? "border-white/25 bg-black/65 text-white backdrop-blur-xs" : "border-[var(--sv-border)] bg-[var(--sv-surface)] text-[var(--sv-text)]"}`,
@@ -98733,7 +98790,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 				onMouseMove: () => {
 					if (isStageFullscreen) revealFullscreenControls();
 				},
-				className: `relative w-full bg-black ${isStageFullscreen ? "flex h-screen w-screen items-center justify-center" : "aspect-video"}`,
+				className: `relative w-full bg-black ${isStageFullscreen ? "fixed inset-0 z-[100] flex h-[100dvh] w-[100dvw] items-center justify-center" : "aspect-video"}`,
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("video", {
 						ref: videoRef,
@@ -98783,7 +98840,7 @@ function VideoTheater({ video, useRelay, theaterGlow = true, defaultPlaybackRate
 					}),
 					isStageFullscreen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						onClick: (e) => e.stopPropagation(),
-						className: `absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent px-4 pt-3 pb-6 transition-opacity duration-200 sm:px-6 ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"}`,
+						className: `absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent pt-[max(0.75rem,env(safe-area-inset-top))] pb-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] transition-opacity duration-200 ${controlsVisible ? "opacity-100" : "pointer-events-none opacity-0"}`,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "truncate font-display text-sm font-semibold text-white sm:text-base",
 							children: video.title

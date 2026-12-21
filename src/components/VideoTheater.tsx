@@ -21,7 +21,11 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ExtractedVideo } from '../types';
 import { extractProxyRefParam } from '../utils/cast';
-import { buildNativeRelayUrl, hasNativeStreamRelay } from '../utils/nativeBridge';
+import {
+  buildNativeRelayUrl,
+  hasNativeStreamRelay,
+  setNativeImmersiveFullscreen,
+} from '../utils/nativeBridge';
 
 interface VideoTheaterProps {
   video: ExtractedVideo;
@@ -495,16 +499,70 @@ export function VideoTheater({
     }
   };
 
+  const nativeImmersiveRef = useRef(false);
+  const enteredWebFullscreenRef = useRef(false);
+
+  const exitAllFullscreen = useCallback(async () => {
+    nativeImmersiveRef.current = false;
+    enteredWebFullscreenRef.current = false;
+    setIsStageFullscreen(false);
+    setIsNativeVideoFullscreen(false);
+    void setNativeImmersiveFullscreen(false);
+
+    try {
+      const fsEl =
+        document.fullscreenElement ||
+        (document as Document & { webkitFullscreenElement?: Element | null })
+          .webkitFullscreenElement;
+      if (fsEl) {
+        if (typeof document.exitFullscreen === 'function') {
+          await document.exitFullscreen();
+        } else {
+          await (
+            document as Document & { webkitExitFullscreen?: () => Promise<void> }
+          ).webkitExitFullscreen?.();
+        }
+      }
+    } catch {
+      // Ignore exit fullscreen error
+    }
+
+    try {
+      const orientation = screen.orientation as ScreenOrientation & { unlock?: () => void };
+      orientation.unlock?.();
+    } catch {
+      // Ignore unsupported orientation unlock
+    }
+  }, []);
+
   useEffect(() => {
     const syncFullscreenState = () => {
-      const fsEl = document.fullscreenElement;
+      const fsEl =
+        document.fullscreenElement ||
+        (document as Document & { webkitFullscreenElement?: Element | null })
+          .webkitFullscreenElement;
       const stageFs = Boolean(stageRef.current && fsEl === stageRef.current);
       const nativeFs = Boolean(videoRef.current && fsEl === videoRef.current);
-      setIsStageFullscreen(stageFs);
-      setIsNativeVideoFullscreen(nativeFs);
-      setControlsVisible(true);
+      const anyFs = stageFs || nativeFs;
 
-      if (!fsEl) {
+      if (anyFs) {
+        enteredWebFullscreenRef.current = true;
+        nativeImmersiveRef.current = true;
+        setIsStageFullscreen(stageFs);
+        setIsNativeVideoFullscreen(nativeFs);
+        setControlsVisible(true);
+        void setNativeImmersiveFullscreen(true);
+      } else if (
+        enteredWebFullscreenRef.current ||
+        !nativeImmersiveRef.current ||
+        !nativeRelaySupported
+      ) {
+        enteredWebFullscreenRef.current = false;
+        nativeImmersiveRef.current = false;
+        setIsStageFullscreen(false);
+        setIsNativeVideoFullscreen(false);
+        setControlsVisible(true);
+        void setNativeImmersiveFullscreen(false);
         try {
           const orientation = screen.orientation as ScreenOrientation & { unlock?: () => void };
           orientation.unlock?.();
@@ -514,44 +572,74 @@ export function VideoTheater({
       }
     };
     document.addEventListener('fullscreenchange', syncFullscreenState);
-    return () => document.removeEventListener('fullscreenchange', syncFullscreenState);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenState);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreenState);
+      document.removeEventListener('webkitfullscreenchange', syncFullscreenState);
+    };
+  }, [nativeRelaySupported]);
+
+  // Never leave Android stuck in hidden-bars / landscape mode if the player closes
+  useEffect(() => {
+    return () => {
+      if (nativeImmersiveRef.current) {
+        nativeImmersiveRef.current = false;
+        void setNativeImmersiveFullscreen(false);
+      }
+    };
   }, []);
+
+  // Support Escape key in CSS/native fallback fullscreen
+  useEffect(() => {
+    if (!isStageFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        void exitAllFullscreen();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isStageFullscreen, exitAllFullscreen]);
 
   const handleFullscreen = async () => {
     const stageEl = stageRef.current;
     const videoEl = videoRef.current;
     if (!stageEl || !videoEl) return;
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-        return;
-      }
 
-      // Fullscreen the stage wrapper so our custom Audio (e.g. Hindi) & Quality (e.g. Auto) controls stay visible
+    const fsEl =
+      document.fullscreenElement ||
+      (document as Document & { webkitFullscreenElement?: Element | null })
+        .webkitFullscreenElement;
+    if (fsEl || isStageFullscreen) {
+      await exitAllFullscreen();
+      return;
+    }
+
+    // Activate true Android sticky immersive mode & landscape lock BEFORE entering stage fullscreen
+    nativeImmersiveRef.current = true;
+    setIsStageFullscreen(true);
+    setControlsVisible(true);
+    void setNativeImmersiveFullscreen(true);
+
+    try {
+      // Fullscreen the stage wrapper so our custom Audio & Quality controls stay visible
       if (typeof stageEl.requestFullscreen === 'function') {
         await stageEl.requestFullscreen();
-        try {
-          const orientation = screen.orientation as ScreenOrientation & {
-            lock?: (o: 'landscape') => Promise<void>;
-          };
-          await orientation.lock?.('landscape');
-        } catch {
-          // Safe fallback on desktop / browsers that disallow orientation lock
-        }
-      } else if (typeof videoEl.requestFullscreen === 'function') {
-        await videoEl.requestFullscreen();
       } else {
-        const legacyVideo = videoEl as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
-        legacyVideo.webkitEnterFullscreen?.();
+        await (
+          stageEl as HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> }
+        ).webkitRequestFullscreen?.();
+      }
+      try {
+        const orientation = screen.orientation as ScreenOrientation & {
+          lock?: (o: 'landscape') => Promise<void>;
+        };
+        await orientation.lock?.('landscape');
+      } catch {
+        // Native plugin handles orientation on Android; desktop browsers may disallow lock
       }
     } catch {
-      // If stage fullscreen is rejected, keep normal playback usable
-      try {
-        const legacyVideo = videoEl as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
-        legacyVideo.webkitEnterFullscreen?.();
-      } catch {
-        // Ignore
-      }
+      // Keep the CSS fixed-inset-0 + native immersive fullscreen active smoothly!
     }
   };
 
@@ -583,7 +671,7 @@ export function VideoTheater({
       onClick={(e) => e.stopPropagation()}
       className={
         inFullscreenOverlay
-          ? 'bg-gradient-to-t from-black/90 via-black/65 to-transparent px-4 pt-8 pb-4 sm:px-6 sm:pb-5'
+          ? 'bg-gradient-to-t from-black/90 via-black/60 to-transparent pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]'
           : 'border-t border-[var(--sv-border)] bg-[var(--sv-surface-2)] px-4 py-3'
       }
     >
@@ -608,8 +696,14 @@ export function VideoTheater({
         }`}
       />
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-        <div className="flex items-center gap-1.5 sm:gap-2">
+      <div
+        className={
+          inFullscreenOverlay
+            ? 'mt-2.5 flex flex-nowrap items-center justify-between gap-2 overflow-x-auto pb-0.5'
+            : 'mt-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3'
+        }
+      >
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={togglePlay}
@@ -673,14 +767,14 @@ export function VideoTheater({
               onChange={(e) => handleVolumeChange(Number(e.target.value))}
               aria-label="Volume"
               style={{ accentColor: 'var(--sv-accent)' }}
-              className={`hidden h-1 w-20 cursor-pointer appearance-none rounded-lg sm:block ${
+              className={`hidden h-1 w-20 cursor-pointer appearance-none rounded-lg lg:block ${
                 inFullscreenOverlay ? 'bg-white/30' : 'bg-[var(--sv-border)]'
               }`}
             />
           </div>
 
           <span
-            className={`ml-1 font-mono text-xs tabular-nums ${
+            className={`ml-0.5 whitespace-nowrap font-mono text-[11px] tabular-nums sm:text-xs ${
               inFullscreenOverlay ? 'text-white/90' : 'text-[var(--sv-muted)]'
             }`}
           >
@@ -693,7 +787,7 @@ export function VideoTheater({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className={`flex shrink-0 items-center gap-1.5 ${inFullscreenOverlay ? 'flex-nowrap' : 'flex-wrap'}`}>
           {/* Audio Language Selector — always shown in BOTH normal and fullscreen */}
           {audioTracks.length > 1 && (
             <label
@@ -898,7 +992,9 @@ export function VideoTheater({
           if (isStageFullscreen) revealFullscreenControls();
         }}
         className={`relative w-full bg-black ${
-          isStageFullscreen ? 'flex h-screen w-screen items-center justify-center' : 'aspect-video'
+          isStageFullscreen
+            ? 'fixed inset-0 z-[100] flex h-[100dvh] w-[100dvw] items-center justify-center'
+            : 'aspect-video'
         }`}
       >
         <video
@@ -956,7 +1052,7 @@ export function VideoTheater({
           <>
             <div
               onClick={(e) => e.stopPropagation()}
-              className={`absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent px-4 pt-3 pb-6 transition-opacity duration-200 sm:px-6 ${
+              className={`absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent pt-[max(0.75rem,env(safe-area-inset-top))] pb-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] transition-opacity duration-200 ${
                 controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
               }`}
             >

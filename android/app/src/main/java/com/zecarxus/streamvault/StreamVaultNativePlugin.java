@@ -309,4 +309,21 @@ public class StreamVaultNativePlugin extends Plugin {
             call.reject("Unable to open external link.");
         }
     }
+
+    @PluginMethod
+    public void setImmersiveFullscreen(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        try {
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).setImmersiveFullscreen(enabled);
+                JSObject ret = new JSObject();
+                ret.put("enabled", enabled);
+                call.resolve(ret);
+                return;
+            }
+            call.reject("MainActivity unavailable.");
+        } catch (Exception e) {
+            call.reject("Unable to update fullscreen mode.");
+        }
+    }
 }
