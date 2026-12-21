@@ -1,7 +1,6 @@
 package com.zecarxus.streamvault;
 
 import android.content.pm.ActivityInfo;
-import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -66,17 +65,6 @@ public class MainActivity extends BridgeActivity {
                     ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                     : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
             window.setAttributes(lp);
-        }
-
-        // Keep the app/window canvas black so a transient or OEM-managed system-bar
-        // region never appears as a contrasting grey strip beside the video.
-        window.setBackgroundDrawableResource(android.R.color.black);
-        window.setNavigationBarColor(Color.BLACK);
-        window.setStatusBarColor(Color.BLACK);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.setNavigationBarContrastEnforced(false);
-            window.setStatusBarContrastEnforced(false);
-            window.setNavigationBarDividerColor(Color.BLACK);
         }
 
         WindowCompat.setDecorFitsSystemWindows(window, !enabled);
