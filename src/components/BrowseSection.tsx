@@ -27,6 +27,7 @@ import {
   Tag,
   Trophy,
   Tv,
+  User,
   X,
 } from 'lucide-react';
 import {
@@ -44,12 +45,14 @@ import type {
   CatalogResponse,
   CatalogSourceId,
   ExtractedVideo,
+  FavoriteLeague,
+  FavoritePlayer,
   FavoriteTeam,
   InspectResult,
   SportsMatchItem,
   SportsStreamOption,
 } from '../types';
-import type { RustPreferences } from '../utils/rustPreferences';
+import { RUST_PRO_LEAGUES, type RustPreferences } from '../utils/rustPreferences';
 import { safeFetchJson } from '../utils/safeFetchJson';
 import type { BrowserNotifPermission } from './NotificationCenter';
 import { RustPreferencesDrawer } from './RustPreferencesDrawer';
@@ -75,6 +78,10 @@ interface BrowseSectionProps {
   onShareMovieToChat?: (title: string, url: string) => void;
   favoriteTeams: FavoriteTeam[];
   onToggleFavoriteTeam: (team: FavoriteTeam) => void;
+  favoriteLeagues: FavoriteLeague[];
+  onToggleFavoriteLeague: (league: FavoriteLeague) => void;
+  favoritePlayers: FavoritePlayer[];
+  onToggleFavoritePlayer: (player: FavoritePlayer) => void;
   rustPreferences: RustPreferences;
   onUpdateRustPreferences: (next: RustPreferences) => void;
   browserPermission: BrowserNotifPermission;
@@ -157,6 +164,7 @@ const RUST_QUICK_CATEGORIES: Array<{ id: string; label: string; filter: ActiveCa
   { id: 'all', label: 'All Matches', filter: { category: 'all', label: 'All Matches' } },
   { id: 'live', label: 'Live', filter: { category: 'live', label: 'Live Now' } },
   { id: 'featured', label: 'Featured', filter: { category: 'featured', label: 'Featured Matches' } },
+  { id: 'my-league', label: 'My League', filter: { category: 'my-league', label: 'My League' } },
 ];
 
 const RUST_LEAGUE_CHIPS: Array<{ id: string; label: string; filter: ActiveCatalogFilter }> = [
@@ -354,6 +362,10 @@ export function BrowseSection({
   onShareMovieToChat,
   favoriteTeams,
   onToggleFavoriteTeam,
+  favoriteLeagues,
+  onToggleFavoriteLeague,
+  favoritePlayers,
+  onToggleFavoritePlayer,
   rustPreferences,
   onUpdateRustPreferences,
   browserPermission,
@@ -373,7 +385,14 @@ export function BrowseSection({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [openAccordion, setOpenAccordion] = useState<string | null>('categories');
+  const [favTab, setFavTab] = useState<'teams' | 'leagues' | 'players'>('teams');
   const [favTeamSearch, setFavTeamSearch] = useState('');
+  const [favLeagueSearch, setFavLeagueSearch] = useState('');
+  const [favPlayerSearch, setFavPlayerSearch] = useState('');
+  const [playerResults, setPlayerResults] = useState<FavoritePlayer[]>([]);
+  const [playerSearching, setPlayerSearching] = useState(false);
+  const [playerSearchError, setPlayerSearchError] = useState<string | null>(null);
+  const playerSearchSeqRef = useRef(0);
 
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -488,6 +507,72 @@ export function BrowseSection({
     () => new Set(favoriteTeams.map((t) => t.name.toLowerCase())),
     [favoriteTeams],
   );
+
+  const favoriteLeagueIdSet = useMemo(
+    () => new Set(favoriteLeagues.map((l) => String(l.id))),
+    [favoriteLeagues],
+  );
+
+  const favoritePlayerKeySet = useMemo(
+    () => new Set(favoritePlayers.map((p) => (p.id || p.name).toLowerCase())),
+    [favoritePlayers],
+  );
+
+  const totalFavoritesCount =
+    favoriteTeams.length + favoriteLeagues.length + favoritePlayers.length;
+
+  const filteredFavoriteLeagues = useMemo(() => {
+    const q = favLeagueSearch.trim().toLowerCase();
+    return q
+      ? RUST_PRO_LEAGUES.filter(
+          (l) =>
+            l.name.toLowerCase().includes(q) || l.shortName.toLowerCase().includes(q),
+        )
+      : RUST_PRO_LEAGUES;
+  }, [favLeagueSearch]);
+
+  // Live player search for Favorite Players tab
+  useEffect(() => {
+    if (!drawerOpen || openAccordion !== 'favorites' || favTab !== 'players') return;
+    const q = favPlayerSearch.trim();
+    if (q.length < 2) {
+      setPlayerResults([]);
+      setPlayerSearching(false);
+      setPlayerSearchError(null);
+      return;
+    }
+    const seq = ++playerSearchSeqRef.current;
+    const timer = window.setTimeout(async () => {
+      setPlayerSearching(true);
+      setPlayerSearchError(null);
+      try {
+        const res = await safeFetchJson<{ players?: FavoritePlayer[] }>(
+          `/api/sports-players?q=${encodeURIComponent(q)}`,
+          undefined,
+          'Could not search players right now.',
+        );
+        if (playerSearchSeqRef.current !== seq) return;
+        setPlayerResults(Array.isArray(res.players) ? res.players : []);
+      } catch (err) {
+        if (playerSearchSeqRef.current !== seq) return;
+        setPlayerResults([]);
+        setPlayerSearchError(
+          err instanceof Error ? err.message : 'Could not search players.',
+        );
+      } finally {
+        if (playerSearchSeqRef.current === seq) {
+          setPlayerSearching(false);
+        }
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [drawerOpen, openAccordion, favTab, favPlayerSearch]);
+
+  const openFavoritesDrawer = useCallback((tab: 'teams' | 'leagues' | 'players' = 'teams') => {
+    setFavTab(tab);
+    setOpenAccordion('favorites');
+    setDrawerOpen(true);
+  }, []);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -823,6 +908,11 @@ export function BrowseSection({
                       icon: Trophy,
                       filter: { category: 'featured' as CatalogCategory, label: 'Featured Matches' },
                     },
+                    {
+                      label: 'My League',
+                      icon: Star,
+                      filter: { category: 'my-league' as CatalogCategory, label: 'My League' },
+                    },
                   ]
                 : [
                     { label: 'Home', icon: Home, filter: DEFAULT_FILTER },
@@ -894,7 +984,7 @@ export function BrowseSection({
 
               {isRust ? (
                 <div className="space-y-2">
-                  {/* Favorite Teams Alert Picker inside the Rust menu */}
+                  {/* Favorites Picker: Teams, Leagues & Players */}
                   <div className="space-y-1">
                     <button
                       type="button"
@@ -905,10 +995,10 @@ export function BrowseSection({
                     >
                       <span className="flex items-center gap-2.5">
                         <Star className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                        <span>FAVORITE TEAMS</span>
-                        {favoriteTeams.length > 0 && (
+                        <span>FAVORITES</span>
+                        {totalFavoritesCount > 0 && (
                           <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 font-mono text-[9px] text-amber-300 tabular-nums">
-                            {favoriteTeams.length}
+                            {totalFavoritesCount}
                           </span>
                         )}
                       </span>
@@ -919,8 +1009,36 @@ export function BrowseSection({
 
                     {openAccordion === 'favorites' && (
                       <div className="space-y-2.5 px-2 pb-2">
+                        {/* Segmented Tabs: Teams | Leagues | Players */}
+                        <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] p-0.5">
+                          {(
+                            [
+                              { id: 'teams', label: 'Teams', count: favoriteTeams.length },
+                              { id: 'leagues', label: 'Leagues', count: favoriteLeagues.length },
+                              { id: 'players', label: 'Players', count: favoritePlayers.length },
+                            ] as const
+                          ).map((tab) => {
+                            const active = favTab === tab.id;
+                            return (
+                              <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setFavTab(tab.id)}
+                                className={`rounded-md px-1.5 py-1.5 text-[11px] font-semibold transition ${
+                                  active
+                                    ? 'bg-[var(--sv-accent)] text-[var(--sv-accent-fg)]'
+                                    : 'text-[var(--sv-muted)] hover:text-white'
+                                }`}
+                              >
+                                {tab.label}
+                                {tab.count > 0 ? ` (${tab.count})` : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
+
                         {/* Browser Alerts Permission Toggle */}
-                        {browserPermission === 'default' && (
+                        {favTab === 'teams' && browserPermission === 'default' && (
                           <button
                             type="button"
                             onClick={onRequestBrowserPermission}
@@ -930,136 +1048,349 @@ export function BrowseSection({
                             <span>Enable Kickoff Alerts</span>
                           </button>
                         )}
-                        {browserPermission === 'granted' && (
+                        {favTab === 'teams' && browserPermission === 'granted' && (
                           <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300">
                             <Bell className="h-3 w-3 shrink-0" />
                             <span>Match alerts enabled</span>
                           </div>
                         )}
-                        {browserPermission === 'denied' && (
+                        {favTab === 'teams' && browserPermission === 'denied' && (
                           <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
                             <BellOff className="h-3 w-3 shrink-0" />
                             <span>In-app alerts only (notifications blocked)</span>
                           </div>
                         )}
 
-                        {/* Selected Favorite Teams */}
-                        {favoriteTeams.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {favoriteTeams.map((team) => (
-                              <button
-                                key={team.name}
-                                type="button"
-                                onClick={() => onToggleFavoriteTeam(team)}
-                                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/25"
-                                title={`Remove ${team.name}`}
-                              >
-                                {team.logo && (
-                                  <img
-                                    src={team.logo}
-                                    alt=""
-                                    referrerPolicy="no-referrer"
-                                    className="h-3.5 w-3.5 shrink-0 object-contain"
-                                  />
-                                )}
-                                <span className="truncate">{team.name}</span>
-                                <X className="h-3 w-3 shrink-0 opacity-80" />
-                              </button>
-                            ))}
-                          </div>
-                        )}
-
-                        {/* Team Search & Quick Picker */}
-                        <div className="relative">
-                          <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[var(--sv-muted)]" />
-                          <input
-                            type="text"
-                            value={favTeamSearch}
-                            onChange={(e) => setFavTeamSearch(e.target.value)}
-                            placeholder="Search or add any team…"
-                            aria-label="Search favorite teams"
-                            className="w-full rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] py-1.5 pr-7 pl-7 text-xs text-[var(--sv-text)] placeholder:text-[var(--sv-muted)]/70 focus:border-[var(--sv-accent)] focus:outline-none"
-                          />
-                          {favTeamSearch && (
-                            <button
-                              type="button"
-                              onClick={() => setFavTeamSearch('')}
-                              className="absolute top-1/2 right-2 -translate-y-1/2 text-[var(--sv-muted)] hover:text-white"
-                              aria-label="Clear team search"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-
-                        {favTeamSearch.trim().length >= 2 &&
-                          !filteredFavoriteOptions.some(
-                            (t) => t.name.toLowerCase() === favTeamSearch.trim().toLowerCase(),
-                          ) && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onToggleFavoriteTeam({ name: favTeamSearch.trim() });
-                                setFavTeamSearch('');
-                              }}
-                              className="flex w-full items-center gap-1.5 rounded-lg border border-dashed border-[#A855F7]/60 bg-[#A855F7]/10 px-2.5 py-1.5 text-left text-xs font-medium text-purple-200 transition hover:bg-[#A855F7]/20"
-                            >
-                              <Plus className="h-3.5 w-3.5 shrink-0" />
-                              <span className="truncate">
-                                Alert for &ldquo;{favTeamSearch.trim()}&rdquo;
-                              </span>
-                            </button>
-                          )}
-
-                        <div className="max-h-48 space-y-0.5 overflow-y-auto pr-0.5">
-                          {filteredFavoriteOptions.length === 0 ? (
-                            <p className="px-2 py-2 text-[11px] text-[var(--sv-muted)]">
-                              No club matched. Type any name above to follow it.
-                            </p>
-                          ) : (
-                            filteredFavoriteOptions.map((team) => {
-                              const isFav = favoriteNameSet.has(team.name.toLowerCase());
-                              return (
-                                <button
-                                  key={team.name}
-                                  type="button"
-                                  onClick={() => onToggleFavoriteTeam(team)}
-                                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition ${
-                                    isFav
-                                      ? 'bg-amber-400/15 text-amber-200'
-                                      : 'text-[var(--sv-muted)] hover:bg-[var(--sv-surface)] hover:text-white'
-                                  }`}
-                                >
-                                  <span className="flex min-w-0 items-center gap-2">
-                                    {team.logo ? (
+                        {favTab === 'teams' && (
+                          <>
+                            {favoriteTeams.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {favoriteTeams.map((team) => (
+                                  <button
+                                    key={team.name}
+                                    type="button"
+                                    onClick={() => onToggleFavoriteTeam(team)}
+                                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/25"
+                                    title={`Remove ${team.name}`}
+                                  >
+                                    {team.logo && (
                                       <img
                                         src={team.logo}
                                         alt=""
                                         referrerPolicy="no-referrer"
-                                        className="h-4 w-4 shrink-0 object-contain"
+                                        className="h-3.5 w-3.5 shrink-0 object-contain"
                                       />
-                                    ) : (
-                                      <Trophy className="h-3.5 w-3.5 shrink-0 opacity-60" />
                                     )}
-                                    <span className="min-w-0">
-                                      <span className="block truncate font-medium">{team.name}</span>
-                                      {team.league && (
-                                        <span className="block truncate text-[10px] opacity-65">
-                                          {team.league}
-                                        </span>
-                                      )}
-                                    </span>
-                                  </span>
-                                  <Star
-                                    className={`h-3.5 w-3.5 shrink-0 ${
-                                      isFav ? 'fill-amber-300 text-amber-300' : 'opacity-40'
-                                    }`}
-                                  />
+                                    <span className="truncate">{team.name}</span>
+                                    <X className="h-3 w-3 shrink-0 opacity-80" />
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="relative">
+                              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[var(--sv-muted)]" />
+                              <input
+                                type="text"
+                                value={favTeamSearch}
+                                onChange={(e) => setFavTeamSearch(e.target.value)}
+                                placeholder="Search or add any team…"
+                                aria-label="Search favorite teams"
+                                className="w-full rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] py-1.5 pr-7 pl-7 text-xs text-[var(--sv-text)] placeholder:text-[var(--sv-muted)]/70 focus:border-[var(--sv-accent)] focus:outline-none"
+                              />
+                              {favTeamSearch && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFavTeamSearch('')}
+                                  className="absolute top-1/2 right-2 -translate-y-1/2 text-[var(--sv-muted)] hover:text-white"
+                                  aria-label="Clear team search"
+                                >
+                                  <X className="h-3 w-3" />
                                 </button>
-                              );
-                            })
-                          )}
-                        </div>
+                              )}
+                            </div>
+
+                            {favTeamSearch.trim().length >= 2 &&
+                              !filteredFavoriteOptions.some(
+                                (t) => t.name.toLowerCase() === favTeamSearch.trim().toLowerCase(),
+                              ) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onToggleFavoriteTeam({ name: favTeamSearch.trim() });
+                                    setFavTeamSearch('');
+                                  }}
+                                  className="flex w-full items-center gap-1.5 rounded-lg border border-dashed border-[#A855F7]/60 bg-[#A855F7]/10 px-2.5 py-1.5 text-left text-xs font-medium text-purple-200 transition hover:bg-[#A855F7]/20"
+                                >
+                                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                                  <span className="truncate">
+                                    Follow &ldquo;{favTeamSearch.trim()}&rdquo;
+                                  </span>
+                                </button>
+                              )}
+
+                            <div className="max-h-48 space-y-0.5 overflow-y-auto pr-0.5">
+                              {filteredFavoriteOptions.length === 0 ? (
+                                <p className="px-2 py-2 text-[11px] text-[var(--sv-muted)]">
+                                  No club matched. Type any name above to follow it.
+                                </p>
+                              ) : (
+                                filteredFavoriteOptions.map((team) => {
+                                  const isFav = favoriteNameSet.has(team.name.toLowerCase());
+                                  return (
+                                    <button
+                                      key={team.name}
+                                      type="button"
+                                      onClick={() => onToggleFavoriteTeam(team)}
+                                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition ${
+                                        isFav
+                                          ? 'bg-amber-400/15 text-amber-200'
+                                          : 'text-[var(--sv-muted)] hover:bg-[var(--sv-surface)] hover:text-white'
+                                      }`}
+                                    >
+                                      <span className="flex min-w-0 items-center gap-2">
+                                        {team.logo ? (
+                                          <img
+                                            src={team.logo}
+                                            alt=""
+                                            referrerPolicy="no-referrer"
+                                            className="h-4 w-4 shrink-0 object-contain"
+                                          />
+                                        ) : (
+                                          <Trophy className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                                        )}
+                                        <span className="min-w-0">
+                                          <span className="block truncate font-medium">
+                                            {team.name}
+                                          </span>
+                                          {team.league && (
+                                            <span className="block truncate text-[10px] opacity-65">
+                                              {team.league}
+                                            </span>
+                                          )}
+                                        </span>
+                                      </span>
+                                      <Star
+                                        className={`h-3.5 w-3.5 shrink-0 ${
+                                          isFav ? 'fill-amber-300 text-amber-300' : 'opacity-40'
+                                        }`}
+                                      />
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </>
+                        )}
+
+                        {favTab === 'leagues' && (
+                          <>
+                            {favoriteLeagues.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {favoriteLeagues.map((league) => (
+                                  <button
+                                    key={league.id}
+                                    type="button"
+                                    onClick={() => onToggleFavoriteLeague(league)}
+                                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/25"
+                                    title={`Remove ${league.name}`}
+                                  >
+                                    <span className="truncate">{league.name}</span>
+                                    <X className="h-3 w-3 shrink-0 opacity-80" />
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="relative">
+                              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[var(--sv-muted)]" />
+                              <input
+                                type="text"
+                                value={favLeagueSearch}
+                                onChange={(e) => setFavLeagueSearch(e.target.value)}
+                                placeholder="Search leagues or cups…"
+                                aria-label="Search favorite leagues"
+                                className="w-full rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] py-1.5 pr-7 pl-7 text-xs text-[var(--sv-text)] placeholder:text-[var(--sv-muted)]/70 focus:border-[var(--sv-accent)] focus:outline-none"
+                              />
+                              {favLeagueSearch && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFavLeagueSearch('')}
+                                  className="absolute top-1/2 right-2 -translate-y-1/2 text-[var(--sv-muted)] hover:text-white"
+                                  aria-label="Clear league search"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="max-h-52 space-y-0.5 overflow-y-auto pr-0.5">
+                              {filteredFavoriteLeagues.length === 0 ? (
+                                <p className="px-2 py-2 text-[11px] text-[var(--sv-muted)]">
+                                  No league matched your search.
+                                </p>
+                              ) : (
+                                filteredFavoriteLeagues.map((league) => {
+                                  const isFav = favoriteLeagueIdSet.has(league.id);
+                                  return (
+                                    <button
+                                      key={league.id}
+                                      type="button"
+                                      onClick={() =>
+                                        onToggleFavoriteLeague({
+                                          id: league.id,
+                                          name: league.name,
+                                        })
+                                      }
+                                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition ${
+                                        isFav
+                                          ? 'bg-amber-400/15 text-amber-200'
+                                          : 'text-[var(--sv-muted)] hover:bg-[var(--sv-surface)] hover:text-white'
+                                      }`}
+                                    >
+                                      <span className="flex min-w-0 items-center gap-2">
+                                        <Trophy className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                                        <span className="truncate font-medium">{league.name}</span>
+                                      </span>
+                                      <Star
+                                        className={`h-3.5 w-3.5 shrink-0 ${
+                                          isFav ? 'fill-amber-300 text-amber-300' : 'opacity-40'
+                                        }`}
+                                      />
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </>
+                        )}
+
+                        {favTab === 'players' && (
+                          <>
+                            {favoritePlayers.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {favoritePlayers.map((player) => (
+                                  <button
+                                    key={player.id || player.name}
+                                    type="button"
+                                    onClick={() => onToggleFavoritePlayer(player)}
+                                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/25"
+                                    title={`Remove ${player.name}`}
+                                  >
+                                    {player.photo && (
+                                      <img
+                                        src={player.photo}
+                                        alt=""
+                                        referrerPolicy="no-referrer"
+                                        className="h-3.5 w-3.5 shrink-0 rounded-full object-cover"
+                                      />
+                                    )}
+                                    <span className="truncate">{player.name}</span>
+                                    <X className="h-3 w-3 shrink-0 opacity-80" />
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="relative">
+                              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[var(--sv-muted)]" />
+                              <input
+                                type="text"
+                                value={favPlayerSearch}
+                                onChange={(e) => setFavPlayerSearch(e.target.value)}
+                                placeholder="Search players (e.g. Messi, Ronaldo)…"
+                                aria-label="Search favorite players"
+                                className="w-full rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] py-1.5 pr-7 pl-7 text-xs text-[var(--sv-text)] placeholder:text-[var(--sv-muted)]/70 focus:border-[var(--sv-accent)] focus:outline-none"
+                              />
+                              {favPlayerSearch && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFavPlayerSearch('')}
+                                  className="absolute top-1/2 right-2 -translate-y-1/2 text-[var(--sv-muted)] hover:text-white"
+                                  aria-label="Clear player search"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+
+                            {playerSearching && (
+                              <div className="flex items-center gap-2 px-2 py-2 text-[11px] text-[var(--sv-muted)]">
+                                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--sv-accent)]" />
+                                <span>Searching players…</span>
+                              </div>
+                            )}
+
+                            {!playerSearching && playerSearchError && (
+                              <p className="px-2 py-1 text-[11px] text-amber-200/85">
+                                {playerSearchError}
+                              </p>
+                            )}
+
+                            {!playerSearching && favPlayerSearch.trim().length < 2 && (
+                              <p className="px-2 py-1 text-[11px] text-[var(--sv-muted)]">
+                                Type a player name to follow their club matches in My League.
+                              </p>
+                            )}
+
+                            {!playerSearching && favPlayerSearch.trim().length >= 2 && (
+                              <div className="max-h-52 space-y-0.5 overflow-y-auto pr-0.5">
+                                {playerResults.length === 0 ? (
+                                  <p className="px-2 py-2 text-[11px] text-[var(--sv-muted)]">
+                                    No footballers found for &ldquo;{favPlayerSearch.trim()}&rdquo;.
+                                  </p>
+                                ) : (
+                                  playerResults.map((player) => {
+                                    const key = (player.id || player.name).toLowerCase();
+                                    const isFav = favoritePlayerKeySet.has(key);
+                                    return (
+                                      <button
+                                        key={player.id || player.name}
+                                        type="button"
+                                        onClick={() => onToggleFavoritePlayer(player)}
+                                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition ${
+                                          isFav
+                                            ? 'bg-amber-400/15 text-amber-200'
+                                            : 'text-[var(--sv-muted)] hover:bg-[var(--sv-surface)] hover:text-white'
+                                        }`}
+                                      >
+                                        <span className="flex min-w-0 items-center gap-2">
+                                          {player.photo ? (
+                                            <img
+                                              src={player.photo}
+                                              alt=""
+                                              referrerPolicy="no-referrer"
+                                              className="h-6 w-6 shrink-0 rounded-full bg-black/40 object-cover"
+                                            />
+                                          ) : (
+                                            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-purple-500/20 text-purple-200">
+                                              <User className="h-3.5 w-3.5" />
+                                            </span>
+                                          )}
+                                          <span className="min-w-0">
+                                            <span className="block truncate font-medium">
+                                              {player.name}
+                                            </span>
+                                            {player.clubName && (
+                                              <span className="block truncate text-[10px] opacity-65">
+                                                {player.clubName}
+                                              </span>
+                                            )}
+                                          </span>
+                                        </span>
+                                        <Star
+                                          className={`h-3.5 w-3.5 shrink-0 ${
+                                            isFav ? 'fill-amber-300 text-amber-300' : 'opacity-40'
+                                          }`}
+                                        />
+                                      </button>
+                                    );
+                                  })
+                                )}
+                              </div>
+                            )}
+                          </>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1862,8 +2193,11 @@ export function BrowseSection({
             loading={catalogLoading}
             error={catalogError}
             favoriteTeams={favoriteTeams}
+            favoriteLeagues={favoriteLeagues}
+            favoritePlayers={favoritePlayers}
             preferences={rustPreferences}
             onOpenPreferences={() => setPrefsOpen(true)}
+            onOpenFavorites={openFavoritesDrawer}
             onToggleFavoriteTeam={onToggleFavoriteTeam}
             onRetry={() => void fetchCatalog(source, activeFilter, activeQuery, page)}
             onResetFilter={() => applyFilter(DEFAULT_FILTER)}

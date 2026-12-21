@@ -1946,13 +1946,23 @@ export function createApiApp(): express.Express {
     'animation',
   ]);
 
-  const RUST_STANDINGS_IDS = [7, 11, 17, 25, 35, 572, 104, 113, 102, 389, 649];
-  const RUST_EXTRA_ALLOWED_COMP_IDS = ['6164']; // Saudi Super Cup (featured/live alongside Saudi Pro League)
-  const RUST_ALLOWED_COMP_SET = new Set([
-    ...RUST_STANDINGS_IDS.map((id) => String(id)),
-    ...RUST_EXTRA_ALLOWED_COMP_IDS,
-  ]);
-  const RUST_COMPETITION_IDS = RUST_STANDINGS_IDS.join(',');
+  const RUST_DEFAULT_COMP_IDS = [7, 11, 17, 25, 35, 572, 104, 113, 649];
+  const RUST_DEFAULT_COMP_SET = new Set(RUST_DEFAULT_COMP_IDS.map((id) => String(id)));
+  const RUST_STANDINGS_IDS = [
+    7, 11, 17, 25, 35, 572, 104, 113, 649,
+    102, 389, 573, 7685, 623, 6172,
+    73, 57, 78, 61, 98, 141, 1,
+  ];
+  const RUST_ALL_COMP_IDS = [
+    // Major + default ON (9)
+    7, 11, 17, 25, 35, 572, 104, 113, 649,
+    // Continental & international (12)
+    102, 389, 573, 7685, 472, 7016, 6316, 5930, 5096, 595, 623, 570,
+    // Domestic cups & regional leagues (15)
+    6164, 6172, 8, 9, 1, 13, 20, 28, 37, 73, 57, 78, 61, 98, 141,
+  ];
+  const RUST_ALLOWED_COMP_SET = new Set(RUST_ALL_COMP_IDS.map((id) => String(id)));
+  const RUST_COMPETITION_IDS = RUST_ALL_COMP_IDS.join(',');
   const RUST_LEAGUE_NAMES: Record<string, string> = {
     '7': 'Premier League',
     '11': 'LaLiga',
@@ -1962,15 +1972,39 @@ export function createApiApp(): express.Express {
     '572': 'UEFA Champions League',
     '104': 'MLS',
     '113': 'Brasileirão Série A',
+    '649': 'Saudi Pro League',
     '102': 'CONMEBOL Libertadores',
     '389': 'CONMEBOL Sudamericana',
-    '649': 'Saudi Pro League',
+    '573': 'UEFA Europa League',
+    '7685': 'UEFA Conference League',
+    '472': 'UEFA Super Cup',
+    '7016': 'UEFA Nations League',
+    '6316': 'UEFA Euro',
+    '5930': 'FIFA World Cup',
+    '5096': 'FIFA Club World Cup',
+    '595': 'Copa América',
+    '623': 'AFC Champions League Elite',
     '6164': 'Saudi Super Cup',
+    '6172': 'Indian Super League',
+    '8': 'FA Cup',
+    '9': 'EFL Cup',
+    '1': 'EFL Championship',
+    '13': 'Copa del Rey',
+    '20': 'Coppa Italia',
+    '28': 'DFB-Pokal',
+    '37': 'Coupe de France',
+    '73': 'Liga Portugal',
+    '57': 'Eredivisie',
+    '78': 'Süper Lig',
+    '61': 'Scottish Premiership',
+    '98': 'Jupiler Pro League',
+    '141': 'Liga MX',
+    '570': 'International Friendlies',
   };
 
   const isAllowedRustCompName = (name: string): boolean => {
     const n = name.toLowerCase();
-    if (/(women|femenin|frauen|u\d\d|reserve|next pro|\b2\b|\bb\b|\bc\b|rfef|trophy|friendly|friendlies|cup|afc|caf)/i.test(n)) {
+    if (/(women|femenin|frauen|u\d\d|reserve|next pro|\b2\b|\bb\b|\bc\b|rfef|trophy|sub-\d\d|youth)/i.test(n)) {
       return false;
     }
     return (
@@ -1981,13 +2015,42 @@ export function createApiApp(): express.Express {
       n === 'bundesliga' ||
       n === 'ligue 1' ||
       n.includes('champions league') ||
+      n.includes('europa league') ||
+      n.includes('conference league') ||
+      n.includes('super cup') ||
+      n.includes('nations league') ||
+      n.includes('world cup') ||
+      n === 'euro' ||
+      n.includes('uefa euro') ||
+      n.includes('copa am') ||
       n === 'mls' ||
       n.includes('major league soccer') ||
       n.includes('brasileir') ||
       n.includes('conmebol') ||
       n.includes('libertadores') ||
       n.includes('sudamericana') ||
-      n.includes('saudi')
+      n.includes('saudi') ||
+      n.includes('indian super league') ||
+      n === 'fa cup' ||
+      n === 'efl cup' ||
+      n === 'carabao cup' ||
+      n === 'championship' ||
+      n.includes('efl championship') ||
+      n.includes('copa del rey') ||
+      n.includes('coppa italia') ||
+      n.includes('dfb-pokal') ||
+      n.includes('dfb pokal') ||
+      n.includes('coupe de france') ||
+      n.includes('liga portugal') ||
+      n.includes('primeira liga') ||
+      n.includes('eredivisie') ||
+      n.includes('süper lig') ||
+      n.includes('super lig') ||
+      n.includes('scottish premiership') ||
+      n.includes('jupiler') ||
+      n.includes('liga mx') ||
+      n.includes('friendly international') ||
+      n.includes('international friendlies')
     );
   };
 
@@ -2574,11 +2637,12 @@ export function createApiApp(): express.Express {
     // Keep ONLY live or upcoming matches (exclude finished / ended fixtures)
     const activeMatches = matches.filter((m) => m.status === 'live' || m.status === 'upcoming');
 
-    // Sort: live first, then featured upcoming, then upcoming chronologically
+    // Sort: live first, then featured upcoming, then default major leagues, then other upcoming chronologically
     const statusWeight = (m: RustCachePayload['matches'][number]) => {
       if (m.status === 'live') return 0;
       if (m.isFeatured) return 1;
-      return 2;
+      if (m.competitionId && RUST_DEFAULT_COMP_SET.has(m.competitionId)) return 2;
+      return 3;
     };
 
     activeMatches.sort((a, b) => {
@@ -2593,7 +2657,7 @@ export function createApiApp(): express.Express {
     // Sports Stories & Guides removed per user request
     const articles: RustCachePayload['articles'] = [];
 
-    // 4. Parse top league standings across all 5 leagues
+    // 4. Parse full standings across all eligible competitions
     const standings: RustCachePayload['standings'] = [];
     for (const sResult of standingsResults) {
       if (sResult.status !== 'fulfilled') continue;
@@ -2616,7 +2680,7 @@ export function createApiApp(): express.Express {
         const cid = String(st.competitionId || '');
         const rawRows = Array.isArray(st.rows) ? st.rows : [];
         if (rawRows.length === 0) continue;
-        const rows = rawRows.slice(0, 10).map((row: Record<string, any>, rIdx: number) => ({
+        const rows = rawRows.map((row: Record<string, any>, rIdx: number) => ({
           position: Number(row.position || rIdx + 1),
           team: String(row.competitor?.name || 'Team'),
           teamLogo: build365CompetitorLogo(row.competitor?.id, row.competitor?.imageVersion),
@@ -2660,7 +2724,7 @@ export function createApiApp(): express.Express {
 
     rustCache = {
       expiresAt: now + RUST_CACHE_TTL_MS,
-      matches: activeMatches.slice(0, 100),
+      matches: activeMatches.slice(0, 400),
       articles,
       standings: standings.slice(0, RUST_STANDINGS_IDS.length),
     };
@@ -2686,6 +2750,50 @@ export function createApiApp(): express.Express {
       });
     } catch {
       res.status(502).json({ error: 'Could not refresh live feeds right now.' });
+    }
+  });
+
+  app.get('/api/sports-players', async (req, res) => {
+    const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 60) : '';
+    if (rawQuery.length < 2) {
+      res.json({ query: rawQuery, players: [] });
+      return;
+    }
+    try {
+      const searchUrl = `https://webws.365scores.com/web/search/?appTypeId=5&langId=1&query=${encodeURIComponent(rawQuery)}`;
+      const { response } = await fetchPublicWithSafeRedirects(searchUrl, {
+        Accept: 'application/json',
+      });
+      const text = await readTextUpTo(response, 512 * 1024);
+      const parsed = JSON.parse(text) as {
+        athletes?: Array<Record<string, any>>;
+      };
+      const athletes = Array.isArray(parsed.athletes) ? parsed.athletes : [];
+      const players = athletes
+        .filter((a) => Number(a.sportId) === 1 && typeof a.name === 'string' && a.name.trim())
+        .sort((a, b) => Number(b.popularityRank || 0) - Number(a.popularityRank || 0))
+        .slice(0, 15)
+        .map((a) => {
+          const id = String(a.id || '');
+          const imgVer = Number(a.imageVersion || 0);
+          const photo =
+            id && imgVer > 0
+              ? `https://imagecache.365scores.com/image/upload/f_png,w_64,h_64,c_limit,q_auto:eco,dpr_2,d_Athletes:default.png/v${imgVer}/Athletes/${encodeURIComponent(id)}`
+              : undefined;
+          const rawClub = typeof a.clubName === 'string' ? a.clubName.trim() : '';
+          const clubId =
+            typeof a.clubId === 'number' && a.clubId > 0 ? String(a.clubId) : undefined;
+          return {
+            id,
+            name: String(a.name).trim(),
+            clubName: rawClub || undefined,
+            clubId,
+            photo,
+          };
+        });
+      res.json({ query: rawQuery, players });
+    } catch {
+      res.status(502).json({ error: 'Could not search players right now.' });
     }
   });
 
@@ -2775,7 +2883,7 @@ export function createApiApp(): express.Express {
           category,
           tag: rawTag || undefined,
           items: mappedItems,
-          sportsMatches: filteredMatches.slice(0, 60),
+          sportsMatches: filteredMatches.slice(0, 250),
           sportsArticles: filteredArticles,
           sportsStandings: data.standings,
         });

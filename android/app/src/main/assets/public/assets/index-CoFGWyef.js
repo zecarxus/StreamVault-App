@@ -37054,7 +37054,7 @@ MinKey.MIN_KEY_VALUE_INSTANCE = null;
 * Simple wrapper around a nullable UID. Mostly exists to make code more
 * readable.
 */
-var User = class {
+var User$1 = class {
 	constructor(e) {
 		this.uid = e;
 	}
@@ -37071,7 +37071,7 @@ var User = class {
 		return e.uid === this.uid;
 	}
 };
-/** A user with a null UID. */ User.UNAUTHENTICATED = new User(null), User.GOOGLE_CREDENTIALS = new User("google-credentials-uid"), User.FIRST_PARTY = new User("first-party-uid"), User.MOCK_USER = new User("mock-user");
+/** A user with a null UID. */ User$1.UNAUTHENTICATED = new User$1(null), User$1.GOOGLE_CREDENTIALS = new User$1("google-credentials-uid"), User$1.FIRST_PARTY = new User$1("first-party-uid"), User$1.MOCK_USER = new User$1("mock-user");
 /**
 * @license
 * Copyright 2017 Google LLC
@@ -37124,13 +37124,13 @@ var __PRIVATE_Deferred = class {
 	}
 	invalidateToken() {}
 	start(e, t) {
-		e.enqueueRetryable(() => t(User.UNAUTHENTICATED));
+		e.enqueueRetryable(() => t(User$1.UNAUTHENTICATED));
 	}
 	shutdown() {}
 };
 var pt = class {
 	constructor(e) {
-		this.Qt = e, this.currentUser = User.UNAUTHENTICATED, this.qt = 0, this.forceRefresh = false, this.auth = null;
+		this.Qt = e, this.currentUser = User$1.UNAUTHENTICATED, this.qt = 0, this.forceRefresh = false, this.auth = null;
 	}
 	start(e, t) {
 		__PRIVATE_hardAssert(void 0 === this.Kt, 42304);
@@ -37167,12 +37167,12 @@ var pt = class {
 	}
 	Wt() {
 		const e = this.auth && this.auth.getUid();
-		return __PRIVATE_hardAssert(null === e || "string" == typeof e, 2055, { jt: e }), new User(e);
+		return __PRIVATE_hardAssert(null === e || "string" == typeof e, 2055, { jt: e }), new User$1(e);
 	}
 };
 var __PRIVATE_FirstPartyToken = class {
 	constructor(e, t, n) {
-		this.zt = e, this.Ht = t, this.Jt = n, this.type = "FirstParty", this.user = User.FIRST_PARTY, this.Yt = /* @__PURE__ */ new Map();
+		this.zt = e, this.Ht = t, this.Jt = n, this.type = "FirstParty", this.user = User$1.FIRST_PARTY, this.Yt = /* @__PURE__ */ new Map();
 	}
 	/**
 	* Gets an authorization token, using a provided factory function, or return
@@ -37194,7 +37194,7 @@ var __PRIVATE_FirstPartyAuthCredentialsProvider = class {
 		return Promise.resolve(new __PRIVATE_FirstPartyToken(this.zt, this.Ht, this.Jt));
 	}
 	start(e, t) {
-		e.enqueueRetryable(() => t(User.FIRST_PARTY));
+		e.enqueueRetryable(() => t(User$1.FIRST_PARTY));
 	}
 	shutdown() {}
 	invalidateToken() {}
@@ -47804,7 +47804,7 @@ var Transaction$1 = class {
 */
 var FirestoreClient = class {
 	constructor(e, t, n, r, i) {
-		this.authCredentials = e, this.appCheckCredentials = t, this.asyncQueue = n, this._databaseInfo = r, this.user = User.UNAUTHENTICATED, this.clientId = __PRIVATE_AutoId.newId(), this.authCredentialListener = () => Promise.resolve(), this.appCheckCredentialListener = () => Promise.resolve(), this._uninitializedComponentsProvider = i, this.authCredentials.start(n, async (e) => {
+		this.authCredentials = e, this.appCheckCredentials = t, this.asyncQueue = n, this._databaseInfo = r, this.user = User$1.UNAUTHENTICATED, this.clientId = __PRIVATE_AutoId.newId(), this.authCredentialListener = () => Promise.resolve(), this.appCheckCredentialListener = () => Promise.resolve(), this._uninitializedComponentsProvider = i, this.authCredentials.start(n, async (e) => {
 			_t(Vs, "Received user=", e.uid), await this.authCredentialListener(e), this.user = e;
 		}), this.appCheckCredentials.start(n, (e) => (_t(Vs, "Received new app check token=", e), this.appCheckCredentialListener(e, this.user)));
 	}
@@ -50973,6 +50973,21 @@ var UserMinus = createLucideIcon("user-minus", [
 		key: "1shjgl"
 	}]
 ]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var User = createLucideIcon("user", [["path", {
+	d: "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2",
+	key: "975kel"
+}], ["circle", {
+	cx: "12",
+	cy: "7",
+	r: "4",
+	key: "17ys0d"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -61290,7 +61305,7 @@ async function getCurrentAppVersion() {
 		const info = await getNativeAppInfo();
 		if (info?.versionName) return normalizeVersion(info.versionName);
 	}
-	return normalizeVersion("1.1.0");
+	return normalizeVersion("1.1.1");
 }
 async function fetchLatestReleaseFromApi() {
 	try {
@@ -62050,88 +62065,263 @@ function BrandLogo({ size = 34, className = "" }) {
 		}
 	});
 }
-// src/utils/safeFetchJson.ts
-/**
-* Safely parses a Fetch Response as JSON so HTML error pages (e.g. <!DOCTYPE html>
-* from proxies, sleeping servers, or SPA fallbacks) never surface raw
-* "Unexpected token '<'" syntax errors to the user.
-*/
-async function safeFetchJson(input, init, fallbackError = "Request failed. Please try again.") {
-	const response = await fetch(input, init);
-	const rawText = await response.text();
-	const trimmed = rawText.trimStart();
-	if (trimmed.startsWith("<!") || trimmed.toLowerCase().startsWith("<html") || (response.headers.get("content-type") || "").toLowerCase().includes("text/html")) throw new Error(response.status === 404 ? "This server route is not available on the current deployment yet. Redeploy the server update and try again." : "Server returned an HTML page instead of JSON data. Please retry in a moment.");
-	let parsed = null;
-	if (rawText) try {
-		parsed = JSON.parse(rawText);
-	} catch {
-		throw new Error("Server returned an invalid response format. Please retry in a moment.");
-	}
-	if (!response.ok) {
-		const errMsg = parsed && typeof parsed === "object" && "error" in parsed && typeof parsed.error === "string" ? parsed.error : `${fallbackError} (HTTP ${response.status})`;
-		throw new Error(errMsg);
-	}
-	return parsed;
-}
 // src/utils/rustPreferences.ts
 var RUST_PRO_LEAGUES = [
 	{
 		id: "7",
 		name: "Premier League",
-		shortName: "Premier League"
+		shortName: "Premier League",
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "11",
 		name: "LaLiga",
-		shortName: "LaLiga"
+		shortName: "LaLiga",
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "17",
 		name: "Serie A",
-		shortName: "Serie A"
+		shortName: "Serie A",
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "25",
 		name: "Bundesliga",
-		shortName: "Bundesliga"
+		shortName: "Bundesliga",
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "35",
 		name: "Ligue 1",
-		shortName: "Ligue 1"
+		shortName: "Ligue 1",
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "572",
 		name: "Champions League",
-		shortName: "UCL"
+		shortName: "UCL",
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "104",
 		name: "MLS",
-		shortName: "MLS"
+		shortName: "MLS",
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "113",
 		name: "Brasileirão Série A",
-		shortName: "Brasileirão"
-	},
-	{
-		id: "102",
-		name: "CONMEBOL Libertadores",
-		shortName: "Libertadores"
-	},
-	{
-		id: "389",
-		name: "CONMEBOL Sudamericana",
-		shortName: "Sudamericana"
+		shortName: "Brasileirão",
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "649",
 		name: "Saudi Pro League",
-		shortName: "Saudi League"
+		shortName: "Saudi League",
+		group: "major",
+		defaultEnabled: true
+	},
+	{
+		id: "573",
+		name: "UEFA Europa League",
+		shortName: "Europa League",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "7685",
+		name: "UEFA Conference League",
+		shortName: "Conference League",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "472",
+		name: "UEFA Super Cup",
+		shortName: "UEFA Super Cup",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "7016",
+		name: "UEFA Nations League",
+		shortName: "Nations League",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "6316",
+		name: "UEFA Euro",
+		shortName: "Euro",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "5930",
+		name: "FIFA World Cup",
+		shortName: "World Cup",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "5096",
+		name: "FIFA Club World Cup",
+		shortName: "Club World Cup",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "595",
+		name: "Copa América",
+		shortName: "Copa América",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "102",
+		name: "CONMEBOL Libertadores",
+		shortName: "Libertadores",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "389",
+		name: "CONMEBOL Sudamericana",
+		shortName: "Sudamericana",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "623",
+		name: "AFC Champions League Elite",
+		shortName: "AFC Champions",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "6164",
+		name: "Saudi Super Cup",
+		shortName: "Saudi Super Cup",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "6172",
+		name: "Indian Super League",
+		shortName: "ISL",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "8",
+		name: "FA Cup",
+		shortName: "FA Cup",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "9",
+		name: "EFL Cup",
+		shortName: "EFL Cup",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "1",
+		name: "EFL Championship",
+		shortName: "Championship",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "13",
+		name: "Copa del Rey",
+		shortName: "Copa del Rey",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "20",
+		name: "Coppa Italia",
+		shortName: "Coppa Italia",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "28",
+		name: "DFB-Pokal",
+		shortName: "DFB-Pokal",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "37",
+		name: "Coupe de France",
+		shortName: "Coupe de France",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "73",
+		name: "Liga Portugal",
+		shortName: "Liga Portugal",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "57",
+		name: "Eredivisie",
+		shortName: "Eredivisie",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "78",
+		name: "Süper Lig",
+		shortName: "Süper Lig",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "61",
+		name: "Scottish Premiership",
+		shortName: "Scottish Prem",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "98",
+		name: "Jupiler Pro League",
+		shortName: "Jupiler Pro",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "141",
+		name: "Liga MX",
+		shortName: "Liga MX",
+		group: "more",
+		defaultEnabled: false
+	},
+	{
+		id: "570",
+		name: "International Friendlies",
+		shortName: "Friendlies",
+		group: "more",
+		defaultEnabled: false
 	}
 ];
 var ALL_RUST_LEAGUE_IDS = RUST_PRO_LEAGUES.map((l) => l.id);
+var DEFAULT_RUST_LEAGUE_IDS = RUST_PRO_LEAGUES.filter((l) => l.defaultEnabled).map((l) => l.id);
 var RUST_TIMEZONE_OPTIONS = [
 	{
 		value: "auto",
@@ -62191,31 +62381,29 @@ var RUST_TIMEZONE_OPTIONS = [
 	}
 ];
 var RUST_PREFS_STORAGE_KEY = "streamvault_rust_prefs_v1";
-var RUST_SAUDI_MIGRATION_KEY = "streamvault_rust_saudi_v1";
+var RUST_LEAGUES_MIGRATION_KEY = "streamvault_rust_leagues_v2";
 var DEFAULT_RUST_PREFERENCES = {
 	timeFormat: "auto",
 	timezone: "auto",
 	cardDensity: "comfortable",
 	kickoffReminder: "15",
-	selectedLeagueIds: ALL_RUST_LEAGUE_IDS
+	selectedLeagueIds: DEFAULT_RUST_LEAGUE_IDS
 };
 function loadRustPreferences() {
 	try {
 		const raw = window.localStorage.getItem(RUST_PREFS_STORAGE_KEY);
 		if (!raw) {
-			window.localStorage.setItem(RUST_SAUDI_MIGRATION_KEY, "1");
+			window.localStorage.setItem(RUST_LEAGUES_MIGRATION_KEY, "1");
 			return DEFAULT_RUST_PREFERENCES;
 		}
 		const parsed = JSON.parse(raw);
 		const validIds = new Set(ALL_RUST_LEAGUE_IDS);
-		let selectedLeagueIds = Array.isArray(parsed.selectedLeagueIds) ? parsed.selectedLeagueIds.filter((id) => typeof id === "string" && validIds.has(id)) : ALL_RUST_LEAGUE_IDS;
-		let migratedSaudi = false;
-		if (!window.localStorage.getItem(RUST_SAUDI_MIGRATION_KEY)) {
-			if (!selectedLeagueIds.includes("649")) {
-				selectedLeagueIds = [...selectedLeagueIds, "649"];
-				migratedSaudi = true;
-			}
-			window.localStorage.setItem(RUST_SAUDI_MIGRATION_KEY, "1");
+		let selectedLeagueIds = Array.isArray(parsed.selectedLeagueIds) ? parsed.selectedLeagueIds.filter((id) => typeof id === "string" && validIds.has(id)) : DEFAULT_RUST_LEAGUE_IDS;
+		let migrated = false;
+		if (!window.localStorage.getItem(RUST_LEAGUES_MIGRATION_KEY)) {
+			selectedLeagueIds = [...DEFAULT_RUST_LEAGUE_IDS];
+			migrated = true;
+			window.localStorage.setItem(RUST_LEAGUES_MIGRATION_KEY, "1");
 		}
 		const result = {
 			timeFormat: parsed.timeFormat === "12h" || parsed.timeFormat === "24h" || parsed.timeFormat === "auto" ? parsed.timeFormat : "auto",
@@ -62224,7 +62412,7 @@ function loadRustPreferences() {
 			kickoffReminder: parsed.kickoffReminder === "off" || parsed.kickoffReminder === "0" || parsed.kickoffReminder === "15" || parsed.kickoffReminder === "30" || parsed.kickoffReminder === "45" ? parsed.kickoffReminder : "15",
 			selectedLeagueIds
 		};
-		if (migratedSaudi) saveRustPreferences(result);
+		if (migrated) saveRustPreferences(result);
 		return result;
 	} catch {
 		return DEFAULT_RUST_PREFERENCES;
@@ -62309,39 +62497,153 @@ function formatRustCountdown(iso, nowMs) {
 	const remHours = totalHours % 24;
 	return remHours > 0 ? `IN ${days}D ${remHours}H` : `IN ${days}D`;
 }
-function matchBelongsToLeagueIds(match, selectedIds) {
-	if (selectedIds.size === 0) return false;
-	if (match.competitionId && selectedIds.has(match.competitionId)) return true;
-	const comp = match.competition.toLowerCase();
-	if (selectedIds.has("7") && comp.includes("premier league")) return true;
-	if (selectedIds.has("11") && (comp.includes("laliga") || comp.includes("la liga"))) return true;
-	if (selectedIds.has("17") && comp.includes("serie a") && !comp.includes("brasileir")) return true;
-	if (selectedIds.has("25") && comp.includes("bundesliga")) return true;
-	if (selectedIds.has("35") && comp.includes("ligue 1")) return true;
-	if (selectedIds.has("572") && comp.includes("champions league")) return true;
-	if (selectedIds.has("104") && (comp === "mls" || comp.includes("major league soccer"))) return true;
-	if (selectedIds.has("113") && comp.includes("brasileir")) return true;
-	if (selectedIds.has("102") && comp.includes("libertadores")) return true;
-	if (selectedIds.has("389") && comp.includes("sudamericana")) return true;
-	if (selectedIds.has("649") && (match.competitionId === "6164" || comp.includes("saudi"))) return true;
-	return false;
-}
-function leagueMatchesSelectedIds(league, selectedIds) {
-	if (selectedIds.size === 0) return false;
-	if (selectedIds.has(String(league.id))) return true;
-	const n = league.name.toLowerCase();
-	if (selectedIds.has("7") && n.includes("premier league")) return true;
+function competitionNameMatchesSelected(rawName, selectedIds) {
+	const n = rawName.toLowerCase();
+	if (selectedIds.has("7") && (n === "premier league" || n.includes("premier league") && !n.includes("indian") && !n.includes("scottish"))) return true;
 	if (selectedIds.has("11") && (n.includes("laliga") || n.includes("la liga"))) return true;
 	if (selectedIds.has("17") && n.includes("serie a") && !n.includes("brasileir")) return true;
 	if (selectedIds.has("25") && n.includes("bundesliga")) return true;
 	if (selectedIds.has("35") && n.includes("ligue 1")) return true;
-	if (selectedIds.has("572") && n.includes("champions league")) return true;
+	if (selectedIds.has("572") && n.includes("champions league") && !n.includes("afc")) return true;
 	if (selectedIds.has("104") && (n === "mls" || n.includes("major league soccer"))) return true;
 	if (selectedIds.has("113") && n.includes("brasileir")) return true;
+	if (selectedIds.has("649") && n.includes("saudi") && !n.includes("super cup")) return true;
+	if (selectedIds.has("573") && n.includes("europa league")) return true;
+	if (selectedIds.has("7685") && n.includes("conference league")) return true;
+	if (selectedIds.has("472") && n.includes("uefa super cup")) return true;
+	if (selectedIds.has("7016") && n.includes("nations league")) return true;
+	if (selectedIds.has("6316") && (n === "euro" || n.includes("uefa euro"))) return true;
+	if (selectedIds.has("5930") && n.includes("world cup") && !n.includes("club world cup")) return true;
+	if (selectedIds.has("5096") && n.includes("club world cup")) return true;
+	if (selectedIds.has("595") && n.includes("copa am")) return true;
 	if (selectedIds.has("102") && n.includes("libertadores")) return true;
 	if (selectedIds.has("389") && n.includes("sudamericana")) return true;
-	if (selectedIds.has("649") && n.includes("saudi")) return true;
+	if (selectedIds.has("623") && n.includes("afc") && n.includes("champions")) return true;
+	if (selectedIds.has("6164") && n.includes("saudi") && n.includes("super cup")) return true;
+	if (selectedIds.has("6172") && n.includes("indian super league")) return true;
+	if (selectedIds.has("8") && n === "fa cup") return true;
+	if (selectedIds.has("9") && (n === "efl cup" || n.includes("carabao"))) return true;
+	if (selectedIds.has("1") && (n === "championship" || n.includes("efl championship"))) return true;
+	if (selectedIds.has("13") && n.includes("copa del rey")) return true;
+	if (selectedIds.has("20") && n.includes("coppa italia")) return true;
+	if (selectedIds.has("28") && (n.includes("dfb-pokal") || n.includes("dfb pokal"))) return true;
+	if (selectedIds.has("37") && n.includes("coupe de france")) return true;
+	if (selectedIds.has("73") && (n.includes("liga portugal") || n.includes("primeira liga"))) return true;
+	if (selectedIds.has("57") && n.includes("eredivisie")) return true;
+	if (selectedIds.has("78") && (n.includes("süper lig") || n.includes("super lig"))) return true;
+	if (selectedIds.has("61") && n.includes("scottish premiership")) return true;
+	if (selectedIds.has("98") && n.includes("jupiler")) return true;
+	if (selectedIds.has("141") && n.includes("liga mx")) return true;
+	if (selectedIds.has("570") && (n.includes("friendly international") || n.includes("international friendlies"))) return true;
 	return false;
+}
+function matchBelongsToLeagueIds(match, selectedIds) {
+	if (selectedIds.size === 0) return false;
+	if (match.competitionId) return selectedIds.has(match.competitionId);
+	return competitionNameMatchesSelected(match.competition, selectedIds);
+}
+function leagueMatchesSelectedIds(league, selectedIds) {
+	if (selectedIds.size === 0) return false;
+	const id = String(league.id || "");
+	if (id && ALL_RUST_LEAGUE_IDS.includes(id)) return selectedIds.has(id);
+	return competitionNameMatchesSelected(league.name, selectedIds);
+}
+var CLUB_NOISE_WORDS = /* @__PURE__ */ new Set([
+	"fc",
+	"cf",
+	"sc",
+	"ac",
+	"fk",
+	"cd",
+	"afc",
+	"club",
+	"de",
+	"la",
+	"the",
+	"sv",
+	"rb"
+]);
+function normalizeClubTokens(raw) {
+	return raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((tok) => tok && !CLUB_NOISE_WORDS.has(tok)).join(" ");
+}
+function doesFavoriteTeamMatch(favTeamOrClub, candidateTeam) {
+	const aRaw = favTeamOrClub.trim().toLowerCase();
+	const bRaw = candidateTeam.trim().toLowerCase();
+	if (!aRaw || !bRaw) return false;
+	if (aRaw === bRaw) return true;
+	const aNorm = normalizeClubTokens(favTeamOrClub);
+	const bNorm = normalizeClubTokens(candidateTeam);
+	if (!aNorm || !bNorm) return false;
+	if (aNorm === bNorm) return true;
+	if (aNorm.length >= 4 && bNorm.length >= 4) {
+		if (aNorm.includes(bNorm) || bNorm.includes(aNorm)) return true;
+	}
+	return false;
+}
+function getMatchFavoriteInfo(match, favoriteTeams, favoriteLeagues, favoritePlayers) {
+	const reasons = [];
+	let hasTeam = false;
+	let hasLeague = false;
+	let hasPlayer = false;
+	for (const team of favoriteTeams) if (doesFavoriteTeamMatch(team.name, match.homeTeam) || doesFavoriteTeamMatch(team.name, match.awayTeam)) {
+		hasTeam = true;
+		reasons.push(team.name);
+		break;
+	}
+	for (const player of favoritePlayers) if (player.clubName && (doesFavoriteTeamMatch(player.clubName, match.homeTeam) || doesFavoriteTeamMatch(player.clubName, match.awayTeam))) {
+		hasPlayer = true;
+		reasons.push(player.name);
+		break;
+	}
+	if (favoriteLeagues.length > 0) {
+		if (matchBelongsToLeagueIds(match, new Set(favoriteLeagues.map((l) => String(l.id))))) {
+			hasLeague = true;
+			if (reasons.length === 0) {
+				const matchedLeague = favoriteLeagues.find((l) => l.id === match.competitionId) || favoriteLeagues.find((l) => matchBelongsToLeagueIds(match, /* @__PURE__ */ new Set([String(l.id)])));
+				if (matchedLeague) reasons.push(matchedLeague.name);
+			}
+		}
+	}
+	return {
+		matched: hasTeam || hasLeague || hasPlayer,
+		reasons,
+		hasTeam,
+		hasLeague,
+		hasPlayer
+	};
+}
+function leagueMatchesAnyFavorite(league, favoriteTeams, favoriteLeagues, favoritePlayers) {
+	if (favoriteLeagues.length > 0) {
+		if (leagueMatchesSelectedIds(league, new Set(favoriteLeagues.map((l) => String(l.id))))) return true;
+	}
+	for (const row of league.rows) {
+		if (favoriteTeams.some((t) => doesFavoriteTeamMatch(t.name, row.team))) return true;
+		if (favoritePlayers.some((p) => p.clubName && doesFavoriteTeamMatch(p.clubName, row.team))) return true;
+	}
+	return false;
+}
+// src/utils/safeFetchJson.ts
+/**
+* Safely parses a Fetch Response as JSON so HTML error pages (e.g. <!DOCTYPE html>
+* from proxies, sleeping servers, or SPA fallbacks) never surface raw
+* "Unexpected token '<'" syntax errors to the user.
+*/
+async function safeFetchJson(input, init, fallbackError = "Request failed. Please try again.") {
+	const response = await fetch(input, init);
+	const rawText = await response.text();
+	const trimmed = rawText.trimStart();
+	if (trimmed.startsWith("<!") || trimmed.toLowerCase().startsWith("<html") || (response.headers.get("content-type") || "").toLowerCase().includes("text/html")) throw new Error(response.status === 404 ? "This server route is not available on the current deployment yet. Redeploy the server update and try again." : "Server returned an HTML page instead of JSON data. Please retry in a moment.");
+	let parsed = null;
+	if (rawText) try {
+		parsed = JSON.parse(rawText);
+	} catch {
+		throw new Error("Server returned an invalid response format. Please retry in a moment.");
+	}
+	if (!response.ok) {
+		const errMsg = parsed && typeof parsed === "object" && "error" in parsed && typeof parsed.error === "string" ? parsed.error : `${fallbackError} (HTTP ${response.status})`;
+		throw new Error(errMsg);
+	}
+	return parsed;
 }
 // src/components/RustPreferencesDrawer.tsx
 function RustPreferencesDrawer({ open, preferences, browserPermission, onRequestBrowserPermission, onSendTestNotification, onUpdate, onClose }) {
@@ -62523,13 +62825,23 @@ function RustPreferencesDrawer({ open, preferences, browserPermission, onRequest
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "border-t border-[#34245C]" }),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "space-y-2.5",
+							className: "space-y-3",
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "flex items-center justify-between gap-2",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-										className: "font-display text-sm font-bold text-white",
-										children: "My Leagues"
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-baseline gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+											className: "font-display text-sm font-bold text-white",
+											children: "My Leagues"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "font-mono text-[10px] text-purple-300/75 tabular-nums",
+											children: [
+												preferences.selectedLeagueIds.length,
+												"/",
+												ALL_RUST_LEAGUE_IDS.length
+											]
+										})]
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 										type: "button",
 										onClick: () => onUpdate({
@@ -62542,27 +62854,33 @@ function RustPreferencesDrawer({ open, preferences, browserPermission, onRequest
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 									className: "text-xs leading-relaxed text-purple-200/70",
-									children: "Pick the leagues you want shown in Rust fixtures and tables."
+									children: "Major leagues, MLS, Brasileirão, and Saudi Pro League are on by default. Toggle any other league or cup below."
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "space-y-1.5 pt-1",
-									children: RUST_PRO_LEAGUES.map((league) => {
-										const checked = selectedSet.has(league.id);
-										return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-											type: "button",
-											role: "checkbox",
-											"aria-checked": checked,
-											onClick: () => toggleLeague(league.id),
-											className: "flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-sm transition hover:bg-[#140E24]",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: `inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${checked ? "border-[#3B82F6] bg-[#3B82F6] text-white" : "border-[#47337A] bg-[#140E24] text-transparent"}`,
-												children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "h-3.5 w-3.5 stroke-[3]" })
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: checked ? "font-medium text-white" : "text-purple-200/65",
-												children: league.name
-											})]
-										}, league.id);
-									})
+								["major", "more"].map((groupKey) => {
+									const items = RUST_PRO_LEAGUES.filter((l) => l.group === groupKey);
+									return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "space-y-1 pt-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "px-2 pb-0.5 font-mono text-[10px] font-semibold tracking-wider text-purple-300/75 uppercase",
+											children: groupKey === "major" ? "Major Leagues (Default)" : "More Leagues & Cups"
+										}), items.map((league) => {
+											const checked = selectedSet.has(league.id);
+											return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												type: "button",
+												role: "checkbox",
+												"aria-checked": checked,
+												onClick: () => toggleLeague(league.id),
+												className: "flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-sm transition hover:bg-[#140E24]",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: `inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${checked ? "border-[#3B82F6] bg-[#3B82F6] text-white" : "border-[#47337A] bg-[#140E24] text-transparent"}`,
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "h-3.5 w-3.5 stroke-[3]" })
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: checked ? "font-medium text-white" : "text-purple-200/65",
+													children: league.name
+												})]
+											}, league.id);
+										})]
+									}, groupKey);
 								})
 							]
 						})
@@ -62604,7 +62922,7 @@ function TeamCrest({ src, name, broken, compact, onError }) {
 		children: initials || /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Shield, { className: "h-4 w-4 text-purple-300" })
 	});
 }
-function RustSportsView({ category, tag, query, matches, standings, loading, error, favoriteTeams, preferences, onOpenPreferences, onToggleFavoriteTeam, onRetry, onResetFilter, onPlayMatch }) {
+function RustSportsView({ category, tag, query, matches, standings, loading, error, favoriteTeams, favoriteLeagues, favoritePlayers, preferences, onOpenPreferences, onOpenFavorites, onToggleFavoriteTeam, onRetry, onResetFilter, onPlayMatch }) {
 	const [brokenLogos, setBrokenLogos] = (0, import_react.useState)({});
 	const [selectedLeagueId, setSelectedLeagueId] = (0, import_react.useState)("");
 	const [showStandings, setShowStandings] = (0, import_react.useState)(false);
@@ -62615,8 +62933,30 @@ function RustSportsView({ category, tag, query, matches, standings, loading, err
 	}, []);
 	const isCompact = preferences.cardDensity === "compact";
 	const selectedLeagueSet = (0, import_react.useMemo)(() => new Set(preferences.selectedLeagueIds), [preferences.selectedLeagueIds]);
-	const visibleMatches = (0, import_react.useMemo)(() => matches.filter((m) => matchBelongsToLeagueIds(m, selectedLeagueSet)), [matches, selectedLeagueSet]);
-	const visibleStandings = (0, import_react.useMemo)(() => standings.filter((l) => leagueMatchesSelectedIds(l, selectedLeagueSet)), [standings, selectedLeagueSet]);
+	const isMyLeagueView = category === "my-league" && !query && !tag;
+	const totalFavorites = favoriteTeams.length + favoriteLeagues.length + favoritePlayers.length;
+	const visibleMatches = (0, import_react.useMemo)(() => {
+		if (isMyLeagueView) return matches.filter((m) => getMatchFavoriteInfo(m, favoriteTeams, favoriteLeagues, favoritePlayers).matched);
+		return matches.filter((m) => matchBelongsToLeagueIds(m, selectedLeagueSet));
+	}, [
+		isMyLeagueView,
+		matches,
+		selectedLeagueSet,
+		favoriteTeams,
+		favoriteLeagues,
+		favoritePlayers
+	]);
+	const visibleStandings = (0, import_react.useMemo)(() => {
+		if (isMyLeagueView) return standings.filter((l) => leagueMatchesAnyFavorite(l, favoriteTeams, favoriteLeagues, favoritePlayers));
+		return standings.filter((l) => leagueMatchesSelectedIds(l, selectedLeagueSet));
+	}, [
+		isMyLeagueView,
+		standings,
+		selectedLeagueSet,
+		favoriteTeams,
+		favoriteLeagues,
+		favoritePlayers
+	]);
 	const favNamesLower = (0, import_react.useMemo)(() => new Set(favoriteTeams.map((t) => t.name.toLowerCase())), [favoriteTeams]);
 	const isTeamFav = (teamName) => favNamesLower.has(teamName.toLowerCase());
 	const activeLeague = visibleStandings.find((l) => l.id === selectedLeagueId) || visibleStandings[0] || null;
@@ -62650,8 +62990,9 @@ function RustSportsView({ category, tag, query, matches, standings, loading, err
 		const streamCount = match.liveStreams?.length || 0;
 		const isStreamEligible = canGoLive(match);
 		const homeFav = isTeamFav(match.homeTeam);
-		const awayFav = isTeamFav(match.awayTeam);
-		const hasFavorite = homeFav || awayFav;
+		const favInfo = getMatchFavoriteInfo(match, favoriteTeams, favoriteLeagues, favoritePlayers);
+		const hasFavorite = favInfo.matched;
+		const favLabel = favInfo.reasons[0] || "";
 		const kickoffClock = formatRustKickoffClock(match.startTime, preferences);
 		const countdown = !isLive ? formatRustCountdown(match.startTime, nowMs) : null;
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
@@ -62673,8 +63014,11 @@ function RustSportsView({ category, tag, query, matches, standings, loading, err
 							className: `inline-flex h-7 w-7 items-center justify-center rounded-lg border transition ${hasFavorite ? "border-amber-400/50 bg-amber-400/15 text-amber-300" : "border-[#34245C] bg-black/25 text-purple-300/60 hover:border-[#A855F7]/60 hover:text-white"}`,
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Star, { className: `h-3.5 w-3.5 ${hasFavorite ? "fill-current" : ""}` })
 						}), hasFavorite && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { className: "h-2.5 w-2.5" }), "Following"]
+							className: "inline-flex max-w-[160px] shrink-0 items-center gap-1 truncate rounded-full bg-amber-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { className: "h-2.5 w-2.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "truncate",
+								children: favLabel ? favLabel : "Following"
+							})]
 						})]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "flex items-center gap-1.5",
@@ -62772,15 +63116,48 @@ function RustSportsView({ category, tag, query, matches, standings, loading, err
 			]
 		}, `${match.id}_${match.startTime}`);
 	};
-	const noLeaguesSelected = preferences.selectedLeagueIds.length === 0;
+	const noLeaguesSelected = !isMyLeagueView && preferences.selectedLeagueIds.length === 0;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "space-y-6",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "flex flex-wrap items-center justify-between gap-3",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "flex flex-wrap items-center gap-2 text-xs text-purple-200/80",
-					children: [
+					children: isMyLeagueView ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "font-mono font-semibold text-amber-300 tabular-nums",
+							children: [
+								favoriteTeams.length,
+								" ",
+								favoriteTeams.length === 1 ? "team" : "teams"
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							"aria-hidden": "true",
+							children: "·"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "font-mono text-purple-200 tabular-nums",
+							children: [
+								favoriteLeagues.length,
+								" ",
+								favoriteLeagues.length === 1 ? "league" : "leagues"
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							"aria-hidden": "true",
+							children: "·"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "font-mono text-sky-300 tabular-nums",
+							children: [
+								favoritePlayers.length,
+								" ",
+								favoritePlayers.length === 1 ? "player" : "players"
+							]
+						})
+					] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "font-mono font-semibold text-purple-300 tabular-nums",
 							children: [liveStreamMatches.length, " live streams"]
@@ -62801,20 +63178,29 @@ function RustSportsView({ category, tag, query, matches, standings, loading, err
 							className: "font-mono tabular-nums",
 							children: [visibleMatches.length, " fixtures"]
 						})
-					]
+					] })
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex items-center gap-2",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						onClick: onOpenPreferences,
-						className: "inline-flex items-center gap-1.5 rounded-xl border border-[#34245C] bg-[#140E24]/85 px-3 py-2 text-xs font-semibold whitespace-nowrap text-purple-100 backdrop-blur-md transition hover:border-[#A855F7]",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlidersHorizontal, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Preferences" })]
-					}), visibleStandings.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						onClick: () => setShowStandings((v) => !v),
-						className: `inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold whitespace-nowrap backdrop-blur-md transition ${showStandings ? "border-[#A855F7] bg-[#A855F7] text-white" : "border-[#34245C] bg-[#140E24]/85 text-purple-100 hover:border-[#A855F7]"}`,
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: showStandings ? "Hide Tables" : "League Tables" })]
-					})]
+					className: "flex flex-wrap items-center gap-2",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							onClick: () => onOpenFavorites("teams"),
+							className: "inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-semibold whitespace-nowrap text-amber-200 backdrop-blur-md transition hover:border-amber-300 hover:bg-amber-400/20",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Star, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Favorites" })]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							onClick: onOpenPreferences,
+							className: "inline-flex items-center gap-1.5 rounded-xl border border-[#34245C] bg-[#140E24]/85 px-3 py-2 text-xs font-semibold whitespace-nowrap text-purple-100 backdrop-blur-md transition hover:border-[#A855F7]",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlidersHorizontal, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Preferences" })]
+						}),
+						visibleStandings.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							onClick: () => setShowStandings((v) => !v),
+							className: `inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold whitespace-nowrap backdrop-blur-md transition ${showStandings ? "border-[#A855F7] bg-[#A855F7] text-white" : "border-[#34245C] bg-[#140E24]/85 text-purple-100 hover:border-[#A855F7]"}`,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: showStandings ? "Hide Tables" : "League Tables" })]
+						})
+					]
 				})]
 			}),
 			showStandings && visibleStandings.length > 0 && activeLeague && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
@@ -62823,7 +63209,14 @@ function RustSportsView({ category, tag, query, matches, standings, loading, err
 					className: "mb-3 flex flex-wrap items-center justify-between gap-2",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
 						className: "flex items-center gap-2 font-display text-base font-bold text-white",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "h-4 w-4 text-[#A855F7]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Standings" })]
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "h-4 w-4 text-[#A855F7]" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Standings" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "font-mono text-[11px] font-normal text-purple-300/75 tabular-nums",
+								children: [activeLeague.rows.length, " teams"]
+							})
+						]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "flex flex-wrap items-center gap-1.5",
 						children: visibleStandings.map((league) => {
@@ -62837,46 +63230,49 @@ function RustSportsView({ category, tag, query, matches, standings, loading, err
 						})
 					})]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "overflow-x-auto",
+					className: "max-h-[65vh] overflow-auto",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
 						className: "w-full text-left text-xs",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
-							className: "border-b border-[#34245C] font-mono text-[10px] tracking-wider text-purple-300/75 uppercase",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
-									className: "py-2 pr-2",
-									children: "#"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
-									className: "py-2 pr-3",
-									children: "Club"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
-									className: "px-2 py-2 text-center",
-									children: "P"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
-									className: "px-2 py-2 text-center",
-									children: "W"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
-									className: "px-2 py-2 text-center",
-									children: "D"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
-									className: "px-2 py-2 text-center",
-									children: "L"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
-									className: "px-2 py-2 text-center",
-									children: "GD"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
-									className: "py-2 pl-2 text-right",
-									children: "PTS"
-								})
-							]
-						}) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", {
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", {
+							className: "sticky top-0 z-10 bg-[#140E24]",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
+								className: "border-b border-[#34245C] font-mono text-[10px] tracking-wider text-purple-300/75 uppercase",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+										className: "py-2 pr-2",
+										children: "#"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+										className: "py-2 pr-3",
+										children: "Club"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+										className: "px-2 py-2 text-center",
+										children: "P"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+										className: "px-2 py-2 text-center",
+										children: "W"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+										className: "px-2 py-2 text-center",
+										children: "D"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+										className: "px-2 py-2 text-center",
+										children: "L"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+										className: "px-2 py-2 text-center",
+										children: "GD"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+										className: "py-2 pl-2 text-right",
+										children: "PTS"
+									})
+								]
+							})
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", {
 							className: "divide-y divide-[#34245C]/50 font-mono tabular-nums",
 							children: activeLeague.rows.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
 								className: "hover:bg-purple-500/10",
@@ -62931,7 +63327,43 @@ function RustSportsView({ category, tag, query, matches, standings, loading, err
 					})
 				})]
 			}),
-			noLeaguesSelected ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			isMyLeagueView && totalFavorites === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rounded-2xl border border-[#34245C] bg-[#140E24]/85 px-6 py-12 text-center backdrop-blur-md",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Star, { className: "mx-auto h-8 w-8 text-amber-300/80" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "mt-3 text-sm font-semibold text-white",
+						children: "Your My League feed is empty."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "mt-1 text-xs text-purple-200/70",
+						children: "Star your favorite teams, leagues, or players and only their matches and tables will show here."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "mt-5 flex flex-wrap items-center justify-center gap-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => onOpenFavorites("teams"),
+								className: "rounded-lg bg-[#A855F7] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#C084FC]",
+								children: "Add Teams"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => onOpenFavorites("leagues"),
+								className: "rounded-lg border border-[#34245C] bg-[#0B0714]/85 px-3.5 py-2 text-xs font-semibold text-purple-100 transition hover:border-[#A855F7]",
+								children: "Add Leagues"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => onOpenFavorites("players"),
+								className: "rounded-lg border border-[#34245C] bg-[#0B0714]/85 px-3.5 py-2 text-xs font-semibold text-purple-100 transition hover:border-[#A855F7]",
+								children: "Add Players"
+							})
+						]
+					})
+				]
+			}) : noLeaguesSelected ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "rounded-2xl border border-[#34245C] bg-[#140E24]/82 px-6 py-12 text-center backdrop-blur-md",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlidersHorizontal, { className: "mx-auto h-8 w-8 text-purple-300/60" }),
@@ -62976,7 +63408,7 @@ function RustSportsView({ category, tag, query, matches, standings, loading, err
 						className: "flex items-center gap-2.5",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 							className: "font-display text-lg font-bold tracking-tight text-white",
-							children: query ? `Results for "${query}"` : tag ? tag.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : category === "live" ? "Live Featured Streams" : category === "featured" ? "Featured Matches" : "Upcoming Fixtures"
+							children: query ? `Results for "${query}"` : tag ? tag.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : category === "live" ? "Live Featured Streams" : category === "featured" ? "Featured Matches" : category === "my-league" ? "My League" : "Upcoming Fixtures"
 						}), (category !== "all" || tag || query) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							onClick: onResetFilter,
@@ -62993,17 +63425,25 @@ function RustSportsView({ category, tag, query, matches, standings, loading, err
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "mx-auto h-8 w-8 text-purple-300/60" }),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "mt-3 text-sm font-semibold text-white",
-							children: category === "live" ? "No featured matches are live right now." : "No matches matched this filter right now."
+							children: category === "live" ? "No featured matches are live right now." : category === "my-league" ? "No upcoming matches found for your favorites right now." : "No matches matched this filter right now."
 						}),
 						category === "live" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "mt-1 text-xs text-purple-200/70",
 							children: "Only featured matches go live — check the Featured tab for upcoming broadcasts."
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							onClick: onResetFilter,
-							className: "mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#A855F7] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#C084FC]",
-							children: "Show All Matches"
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "mt-4 flex flex-wrap items-center justify-center gap-2",
+							children: [category === "my-league" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => onOpenFavorites("teams"),
+								className: "rounded-lg border border-amber-400/40 bg-amber-400/15 px-4 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/25",
+								children: "Manage Favorites"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: onResetFilter,
+								className: "inline-flex items-center gap-1.5 rounded-lg bg-[#A855F7] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#C084FC]",
+								children: "Show All Matches"
+							})]
 						})
 					]
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -98455,6 +98895,14 @@ var RUST_QUICK_CATEGORIES = [
 			category: "featured",
 			label: "Featured Matches"
 		}
+	},
+	{
+		id: "my-league",
+		label: "My League",
+		filter: {
+			category: "my-league",
+			label: "My League"
+		}
 	}
 ];
 var RUST_LEAGUE_CHIPS = [
@@ -99027,7 +99475,7 @@ function buildDirectStreamVideo(stream, rawUrl) {
 		host
 	};
 }
-function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRelay, onRelaySessionBind, onRelaySessionEnd, onOpenCast, onVideoElementReady, onRecordHistory, onOpenInExtractor, onOpenHistory, onShareMovieToChat, favoriteTeams, onToggleFavoriteTeam, rustPreferences, onUpdateRustPreferences, browserPermission, onRequestBrowserPermission, onSendTestNotification, externalPlayRequest, onConsumeExternalPlayRequest, externalRustMatchRequest, onConsumeExternalRustMatchRequest }) {
+function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRelay, onRelaySessionBind, onRelaySessionEnd, onOpenCast, onVideoElementReady, onRecordHistory, onOpenInExtractor, onOpenHistory, onShareMovieToChat, favoriteTeams, onToggleFavoriteTeam, favoriteLeagues, onToggleFavoriteLeague, favoritePlayers, onToggleFavoritePlayer, rustPreferences, onUpdateRustPreferences, browserPermission, onRequestBrowserPermission, onSendTestNotification, externalPlayRequest, onConsumeExternalPlayRequest, externalRustMatchRequest, onConsumeExternalRustMatchRequest }) {
 	const [source, setSource] = (0, import_react.useState)("horizon");
 	const [activeFilter, setActiveFilter] = (0, import_react.useState)(DEFAULT_FILTER);
 	const [searchInput, setSearchInput] = (0, import_react.useState)("");
@@ -99036,7 +99484,14 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 	const [drawerOpen, setDrawerOpen] = (0, import_react.useState)(false);
 	const [prefsOpen, setPrefsOpen] = (0, import_react.useState)(false);
 	const [openAccordion, setOpenAccordion] = (0, import_react.useState)("categories");
+	const [favTab, setFavTab] = (0, import_react.useState)("teams");
 	const [favTeamSearch, setFavTeamSearch] = (0, import_react.useState)("");
+	const [favLeagueSearch, setFavLeagueSearch] = (0, import_react.useState)("");
+	const [favPlayerSearch, setFavPlayerSearch] = (0, import_react.useState)("");
+	const [playerResults, setPlayerResults] = (0, import_react.useState)([]);
+	const [playerSearching, setPlayerSearching] = (0, import_react.useState)(false);
+	const [playerSearchError, setPlayerSearchError] = (0, import_react.useState)(null);
+	const playerSearchSeqRef = (0, import_react.useRef)(0);
 	const [catalog, setCatalog] = (0, import_react.useState)(null);
 	const [catalogLoading, setCatalogLoading] = (0, import_react.useState)(true);
 	const [catalogError, setCatalogError] = (0, import_react.useState)(null);
@@ -99131,6 +99586,50 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 		return (q ? availableTeams.filter((t) => t.name.toLowerCase().includes(q) || (t.league || "").toLowerCase().includes(q)) : availableTeams).slice(0, 40);
 	}, [availableTeams, favTeamSearch]);
 	const favoriteNameSet = (0, import_react.useMemo)(() => new Set(favoriteTeams.map((t) => t.name.toLowerCase())), [favoriteTeams]);
+	const favoriteLeagueIdSet = (0, import_react.useMemo)(() => new Set(favoriteLeagues.map((l) => String(l.id))), [favoriteLeagues]);
+	const favoritePlayerKeySet = (0, import_react.useMemo)(() => new Set(favoritePlayers.map((p) => (p.id || p.name).toLowerCase())), [favoritePlayers]);
+	const totalFavoritesCount = favoriteTeams.length + favoriteLeagues.length + favoritePlayers.length;
+	const filteredFavoriteLeagues = (0, import_react.useMemo)(() => {
+		const q = favLeagueSearch.trim().toLowerCase();
+		return q ? RUST_PRO_LEAGUES.filter((l) => l.name.toLowerCase().includes(q) || l.shortName.toLowerCase().includes(q)) : RUST_PRO_LEAGUES;
+	}, [favLeagueSearch]);
+	(0, import_react.useEffect)(() => {
+		if (!drawerOpen || openAccordion !== "favorites" || favTab !== "players") return;
+		const q = favPlayerSearch.trim();
+		if (q.length < 2) {
+			setPlayerResults([]);
+			setPlayerSearching(false);
+			setPlayerSearchError(null);
+			return;
+		}
+		const seq = ++playerSearchSeqRef.current;
+		const timer = window.setTimeout(async () => {
+			setPlayerSearching(true);
+			setPlayerSearchError(null);
+			try {
+				const res = await safeFetchJson(`/api/sports-players?q=${encodeURIComponent(q)}`, void 0, "Could not search players right now.");
+				if (playerSearchSeqRef.current !== seq) return;
+				setPlayerResults(Array.isArray(res.players) ? res.players : []);
+			} catch (err) {
+				if (playerSearchSeqRef.current !== seq) return;
+				setPlayerResults([]);
+				setPlayerSearchError(err instanceof Error ? err.message : "Could not search players.");
+			} finally {
+				if (playerSearchSeqRef.current === seq) setPlayerSearching(false);
+			}
+		}, 300);
+		return () => window.clearTimeout(timer);
+	}, [
+		drawerOpen,
+		openAccordion,
+		favTab,
+		favPlayerSearch
+	]);
+	const openFavoritesDrawer = (0, import_react.useCallback)((tab = "teams") => {
+		setFavTab(tab);
+		setOpenAccordion("favorites");
+		setDrawerOpen(true);
+	}, []);
 	(0, import_react.useEffect)(() => {
 		if (!drawerOpen) return;
 		const onKeyDown = (e) => {
@@ -99404,6 +99903,14 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 											category: "featured",
 											label: "Featured Matches"
 										}
+									},
+									{
+										label: "My League",
+										icon: Star,
+										filter: {
+											category: "my-league",
+											label: "My League"
+										}
 									}
 								] : [
 									{
@@ -99476,121 +99983,308 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 												className: "flex items-center gap-2.5",
 												children: [
 													/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Star, { className: "h-3.5 w-3.5 shrink-0 text-amber-300" }),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "FAVORITE TEAMS" }),
-													favoriteTeams.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "FAVORITES" }),
+													totalFavoritesCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 														className: "rounded-full bg-amber-400/20 px-1.5 py-0.5 font-mono text-[9px] text-amber-300 tabular-nums",
-														children: favoriteTeams.length
+														children: totalFavoritesCount
 													})
 												]
 											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { className: `h-3.5 w-3.5 transition-transform ${openAccordion === "favorites" ? "rotate-180" : ""}` })]
 										}), openAccordion === "favorites" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 											className: "space-y-2.5 px-2 pb-2",
 											children: [
-												browserPermission === "default" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+													className: "grid grid-cols-3 gap-1 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] p-0.5",
+													children: [
+														{
+															id: "teams",
+															label: "Teams",
+															count: favoriteTeams.length
+														},
+														{
+															id: "leagues",
+															label: "Leagues",
+															count: favoriteLeagues.length
+														},
+														{
+															id: "players",
+															label: "Players",
+															count: favoritePlayers.length
+														}
+													].map((tab) => {
+														const active = favTab === tab.id;
+														return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+															type: "button",
+															onClick: () => setFavTab(tab.id),
+															className: `rounded-md px-1.5 py-1.5 text-[11px] font-semibold transition ${active ? "bg-[var(--sv-accent)] text-[var(--sv-accent-fg)]" : "text-[var(--sv-muted)] hover:text-white"}`,
+															children: [tab.label, tab.count > 0 ? ` (${tab.count})` : ""]
+														}, tab.id);
+													})
+												}),
+												favTab === "teams" && browserPermission === "default" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 													type: "button",
 													onClick: onRequestBrowserPermission,
 													className: "flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#A855F7] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#C084FC]",
 													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { className: "h-3 w-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Enable Kickoff Alerts" })]
 												}),
-												browserPermission === "granted" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												favTab === "teams" && browserPermission === "granted" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 													className: "flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300",
 													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { className: "h-3 w-3 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Match alerts enabled" })]
 												}),
-												browserPermission === "denied" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												favTab === "teams" && browserPermission === "denied" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 													className: "flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200",
 													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BellOff, { className: "h-3 w-3 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "In-app alerts only (notifications blocked)" })]
 												}),
-												favoriteTeams.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-													className: "flex flex-wrap gap-1.5",
-													children: favoriteTeams.map((team) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-														type: "button",
-														onClick: () => onToggleFavoriteTeam(team),
-														className: "inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/25",
-														title: `Remove ${team.name}`,
-														children: [
-															team.logo && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
-																src: team.logo,
-																alt: "",
-																referrerPolicy: "no-referrer",
-																className: "h-3.5 w-3.5 shrink-0 object-contain"
-															}),
-															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-																className: "truncate",
-																children: team.name
-															}),
-															/* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3 w-3 shrink-0 opacity-80" })
-														]
-													}, team.name))
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-													className: "relative",
-													children: [
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[var(--sv-muted)]" }),
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-															type: "text",
-															value: favTeamSearch,
-															onChange: (e) => setFavTeamSearch(e.target.value),
-															placeholder: "Search or add any team…",
-															"aria-label": "Search favorite teams",
-															className: "w-full rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] py-1.5 pr-7 pl-7 text-xs text-[var(--sv-text)] placeholder:text-[var(--sv-muted)]/70 focus:border-[var(--sv-accent)] focus:outline-none"
-														}),
-														favTeamSearch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															onClick: () => setFavTeamSearch(""),
-															className: "absolute top-1/2 right-2 -translate-y-1/2 text-[var(--sv-muted)] hover:text-white",
-															"aria-label": "Clear team search",
-															children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3 w-3" })
-														})
-													]
-												}),
-												favTeamSearch.trim().length >= 2 && !filteredFavoriteOptions.some((t) => t.name.toLowerCase() === favTeamSearch.trim().toLowerCase()) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-													type: "button",
-													onClick: () => {
-														onToggleFavoriteTeam({ name: favTeamSearch.trim() });
-														setFavTeamSearch("");
-													},
-													className: "flex w-full items-center gap-1.5 rounded-lg border border-dashed border-[#A855F7]/60 bg-[#A855F7]/10 px-2.5 py-1.5 text-left text-xs font-medium text-purple-200 transition hover:bg-[#A855F7]/20",
-													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-														className: "truncate",
-														children: [
-															"Alert for “",
-															favTeamSearch.trim(),
-															"”"
-														]
-													})]
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-													className: "max-h-48 space-y-0.5 overflow-y-auto pr-0.5",
-													children: filteredFavoriteOptions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-														className: "px-2 py-2 text-[11px] text-[var(--sv-muted)]",
-														children: "No club matched. Type any name above to follow it."
-													}) : filteredFavoriteOptions.map((team) => {
-														const isFav = favoriteNameSet.has(team.name.toLowerCase());
-														return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+												favTab === "teams" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+													favoriteTeams.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+														className: "flex flex-wrap gap-1.5",
+														children: favoriteTeams.map((team) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 															type: "button",
 															onClick: () => onToggleFavoriteTeam(team),
-															className: `flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition ${isFav ? "bg-amber-400/15 text-amber-200" : "text-[var(--sv-muted)] hover:bg-[var(--sv-surface)] hover:text-white"}`,
-															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-																className: "flex min-w-0 items-center gap-2",
-																children: [team.logo ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+															className: "inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/25",
+															title: `Remove ${team.name}`,
+															children: [
+																team.logo && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
 																	src: team.logo,
 																	alt: "",
 																	referrerPolicy: "no-referrer",
-																	className: "h-4 w-4 shrink-0 object-contain"
-																}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "h-3.5 w-3.5 shrink-0 opacity-60" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-																	className: "min-w-0",
-																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-																		className: "block truncate font-medium",
-																		children: team.name
-																	}), team.league && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-																		className: "block truncate text-[10px] opacity-65",
-																		children: team.league
+																	className: "h-3.5 w-3.5 shrink-0 object-contain"
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																	className: "truncate",
+																	children: team.name
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3 w-3 shrink-0 opacity-80" })
+															]
+														}, team.name))
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "relative",
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[var(--sv-muted)]" }),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "text",
+																value: favTeamSearch,
+																onChange: (e) => setFavTeamSearch(e.target.value),
+																placeholder: "Search or add any team…",
+																"aria-label": "Search favorite teams",
+																className: "w-full rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] py-1.5 pr-7 pl-7 text-xs text-[var(--sv-text)] placeholder:text-[var(--sv-muted)]/70 focus:border-[var(--sv-accent)] focus:outline-none"
+															}),
+															favTeamSearch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																onClick: () => setFavTeamSearch(""),
+																className: "absolute top-1/2 right-2 -translate-y-1/2 text-[var(--sv-muted)] hover:text-white",
+																"aria-label": "Clear team search",
+																children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3 w-3" })
+															})
+														]
+													}),
+													favTeamSearch.trim().length >= 2 && !filteredFavoriteOptions.some((t) => t.name.toLowerCase() === favTeamSearch.trim().toLowerCase()) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+														type: "button",
+														onClick: () => {
+															onToggleFavoriteTeam({ name: favTeamSearch.trim() });
+															setFavTeamSearch("");
+														},
+														className: "flex w-full items-center gap-1.5 rounded-lg border border-dashed border-[#A855F7]/60 bg-[#A855F7]/10 px-2.5 py-1.5 text-left text-xs font-medium text-purple-200 transition hover:bg-[#A855F7]/20",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+															className: "truncate",
+															children: [
+																"Follow “",
+																favTeamSearch.trim(),
+																"”"
+															]
+														})]
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+														className: "max-h-48 space-y-0.5 overflow-y-auto pr-0.5",
+														children: filteredFavoriteOptions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: "px-2 py-2 text-[11px] text-[var(--sv-muted)]",
+															children: "No club matched. Type any name above to follow it."
+														}) : filteredFavoriteOptions.map((team) => {
+															const isFav = favoriteNameSet.has(team.name.toLowerCase());
+															return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																type: "button",
+																onClick: () => onToggleFavoriteTeam(team),
+																className: `flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition ${isFav ? "bg-amber-400/15 text-amber-200" : "text-[var(--sv-muted)] hover:bg-[var(--sv-surface)] hover:text-white"}`,
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																	className: "flex min-w-0 items-center gap-2",
+																	children: [team.logo ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+																		src: team.logo,
+																		alt: "",
+																		referrerPolicy: "no-referrer",
+																		className: "h-4 w-4 shrink-0 object-contain"
+																	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "h-3.5 w-3.5 shrink-0 opacity-60" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																		className: "min-w-0",
+																		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																			className: "block truncate font-medium",
+																			children: team.name
+																		}), team.league && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																			className: "block truncate text-[10px] opacity-65",
+																			children: team.league
+																		})]
 																	})]
-																})]
-															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Star, { className: `h-3.5 w-3.5 shrink-0 ${isFav ? "fill-amber-300 text-amber-300" : "opacity-40"}` })]
-														}, team.name);
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Star, { className: `h-3.5 w-3.5 shrink-0 ${isFav ? "fill-amber-300 text-amber-300" : "opacity-40"}` })]
+															}, team.name);
+														})
 													})
-												})
+												] }),
+												favTab === "leagues" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+													favoriteLeagues.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+														className: "flex flex-wrap gap-1.5",
+														children: favoriteLeagues.map((league) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+															type: "button",
+															onClick: () => onToggleFavoriteLeague(league),
+															className: "inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/25",
+															title: `Remove ${league.name}`,
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																className: "truncate",
+																children: league.name
+															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3 w-3 shrink-0 opacity-80" })]
+														}, league.id))
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "relative",
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[var(--sv-muted)]" }),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "text",
+																value: favLeagueSearch,
+																onChange: (e) => setFavLeagueSearch(e.target.value),
+																placeholder: "Search leagues or cups…",
+																"aria-label": "Search favorite leagues",
+																className: "w-full rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] py-1.5 pr-7 pl-7 text-xs text-[var(--sv-text)] placeholder:text-[var(--sv-muted)]/70 focus:border-[var(--sv-accent)] focus:outline-none"
+															}),
+															favLeagueSearch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																onClick: () => setFavLeagueSearch(""),
+																className: "absolute top-1/2 right-2 -translate-y-1/2 text-[var(--sv-muted)] hover:text-white",
+																"aria-label": "Clear league search",
+																children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3 w-3" })
+															})
+														]
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+														className: "max-h-52 space-y-0.5 overflow-y-auto pr-0.5",
+														children: filteredFavoriteLeagues.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: "px-2 py-2 text-[11px] text-[var(--sv-muted)]",
+															children: "No league matched your search."
+														}) : filteredFavoriteLeagues.map((league) => {
+															const isFav = favoriteLeagueIdSet.has(league.id);
+															return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																type: "button",
+																onClick: () => onToggleFavoriteLeague({
+																	id: league.id,
+																	name: league.name
+																}),
+																className: `flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition ${isFav ? "bg-amber-400/15 text-amber-200" : "text-[var(--sv-muted)] hover:bg-[var(--sv-surface)] hover:text-white"}`,
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																	className: "flex min-w-0 items-center gap-2",
+																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "h-3.5 w-3.5 shrink-0 opacity-70" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																		className: "truncate font-medium",
+																		children: league.name
+																	})]
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Star, { className: `h-3.5 w-3.5 shrink-0 ${isFav ? "fill-amber-300 text-amber-300" : "opacity-40"}` })]
+															}, league.id);
+														})
+													})
+												] }),
+												favTab === "players" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+													favoritePlayers.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+														className: "flex flex-wrap gap-1.5",
+														children: favoritePlayers.map((player) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+															type: "button",
+															onClick: () => onToggleFavoritePlayer(player),
+															className: "inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/25",
+															title: `Remove ${player.name}`,
+															children: [
+																player.photo && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+																	src: player.photo,
+																	alt: "",
+																	referrerPolicy: "no-referrer",
+																	className: "h-3.5 w-3.5 shrink-0 rounded-full object-cover"
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																	className: "truncate",
+																	children: player.name
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3 w-3 shrink-0 opacity-80" })
+															]
+														}, player.id || player.name))
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "relative",
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[var(--sv-muted)]" }),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																type: "text",
+																value: favPlayerSearch,
+																onChange: (e) => setFavPlayerSearch(e.target.value),
+																placeholder: "Search players (e.g. Messi, Ronaldo)…",
+																"aria-label": "Search favorite players",
+																className: "w-full rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] py-1.5 pr-7 pl-7 text-xs text-[var(--sv-text)] placeholder:text-[var(--sv-muted)]/70 focus:border-[var(--sv-accent)] focus:outline-none"
+															}),
+															favPlayerSearch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																onClick: () => setFavPlayerSearch(""),
+																className: "absolute top-1/2 right-2 -translate-y-1/2 text-[var(--sv-muted)] hover:text-white",
+																"aria-label": "Clear player search",
+																children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3 w-3" })
+															})
+														]
+													}),
+													playerSearching && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "flex items-center gap-2 px-2 py-2 text-[11px] text-[var(--sv-muted)]",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-3.5 w-3.5 animate-spin text-[var(--sv-accent)]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Searching players…" })]
+													}),
+													!playerSearching && playerSearchError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "px-2 py-1 text-[11px] text-amber-200/85",
+														children: playerSearchError
+													}),
+													!playerSearching && favPlayerSearch.trim().length < 2 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+														className: "px-2 py-1 text-[11px] text-[var(--sv-muted)]",
+														children: "Type a player name to follow their club matches in My League."
+													}),
+													!playerSearching && favPlayerSearch.trim().length >= 2 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+														className: "max-h-52 space-y-0.5 overflow-y-auto pr-0.5",
+														children: playerResults.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+															className: "px-2 py-2 text-[11px] text-[var(--sv-muted)]",
+															children: [
+																"No footballers found for “",
+																favPlayerSearch.trim(),
+																"”."
+															]
+														}) : playerResults.map((player) => {
+															const key = (player.id || player.name).toLowerCase();
+															const isFav = favoritePlayerKeySet.has(key);
+															return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																type: "button",
+																onClick: () => onToggleFavoritePlayer(player),
+																className: `flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition ${isFav ? "bg-amber-400/15 text-amber-200" : "text-[var(--sv-muted)] hover:bg-[var(--sv-surface)] hover:text-white"}`,
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																	className: "flex min-w-0 items-center gap-2",
+																	children: [player.photo ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+																		src: player.photo,
+																		alt: "",
+																		referrerPolicy: "no-referrer",
+																		className: "h-6 w-6 shrink-0 rounded-full bg-black/40 object-cover"
+																	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																		className: "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-purple-500/20 text-purple-200",
+																		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(User, { className: "h-3.5 w-3.5" })
+																	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																		className: "min-w-0",
+																		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																			className: "block truncate font-medium",
+																			children: player.name
+																		}), player.clubName && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																			className: "block truncate text-[10px] opacity-65",
+																			children: player.clubName
+																		})]
+																	})]
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Star, { className: `h-3.5 w-3.5 shrink-0 ${isFav ? "fill-amber-300 text-amber-300" : "opacity-40"}` })]
+															}, player.id || player.name);
+														})
+													})
+												] })
 											]
 										})]
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -100190,8 +100884,11 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 					loading: catalogLoading,
 					error: catalogError,
 					favoriteTeams,
+					favoriteLeagues,
+					favoritePlayers,
 					preferences: rustPreferences,
 					onOpenPreferences: () => setPrefsOpen(true),
+					onOpenFavorites: openFavoritesDrawer,
 					onToggleFavoriteTeam,
 					onRetry: () => void fetchCatalog(source, activeFilter, activeQuery, page),
 					onResetFilter: () => applyFilter(DEFAULT_FILTER),
@@ -104238,7 +104935,7 @@ function ToggleRow({ label, description, checked, onChange }) {
 }
 function SettingsModal({ isOpen, onClose, settings, onUpdateSettings, onOpenInstallGuide, onOpenSupport, onCheckForUpdates, profile, onUpdateAvatar, isOwner = false, ownerUid = null, effectiveUseRelay, relayPassArmed = false, onRequestRelayToggle }) {
 	const { isInstallable, isInstalled, install } = usePWAInstall();
-	const [appVersion, setAppVersion] = (0, import_react.useState)("1.1.0");
+	const [appVersion, setAppVersion] = (0, import_react.useState)("1.1.1");
 	const [updateCheckState, setUpdateCheckState] = (0, import_react.useState)("idle");
 	const [relayCodes, setRelayCodes] = (0, import_react.useState)([]);
 	const [codesLoading, setCodesLoading] = (0, import_react.useState)(false);
@@ -104927,6 +105624,8 @@ function WatchReceiver({ streamUrl, title, initialUseRelay, initialFormat, initi
 // src/App.tsx
 var HISTORY_STORAGE_KEY = "streamvault_link_history_v1";
 var FAV_TEAMS_STORAGE_KEY = "streamvault_favorite_teams_v1";
+var FAV_LEAGUES_STORAGE_KEY = "streamvault_favorite_leagues_v1";
+var FAV_PLAYERS_STORAGE_KEY = "streamvault_favorite_players_v1";
 var NOTIFIED_MATCHES_STORAGE_KEY = "streamvault_notified_matches_v1";
 var NOTIFICATIONS_STORAGE_KEY = "streamvault_notifications_v1";
 function loadNotifications() {
@@ -104957,6 +105656,36 @@ function loadFavoriteTeams() {
 function saveFavoriteTeams(teams) {
 	try {
 		window.localStorage.setItem(FAV_TEAMS_STORAGE_KEY, JSON.stringify(teams.slice(0, 30)));
+	} catch {}
+}
+function loadFavoriteLeagues() {
+	try {
+		const raw = window.localStorage.getItem(FAV_LEAGUES_STORAGE_KEY);
+		if (!raw) return [];
+		const parsed = JSON.parse(raw);
+		return Array.isArray(parsed) ? parsed.filter((l) => l && typeof l.id === "string" && l.id.trim() && typeof l.name === "string" && l.name.trim()) : [];
+	} catch {
+		return [];
+	}
+}
+function saveFavoriteLeagues(leagues) {
+	try {
+		window.localStorage.setItem(FAV_LEAGUES_STORAGE_KEY, JSON.stringify(leagues.slice(0, 36)));
+	} catch {}
+}
+function loadFavoritePlayers() {
+	try {
+		const raw = window.localStorage.getItem(FAV_PLAYERS_STORAGE_KEY);
+		if (!raw) return [];
+		const parsed = JSON.parse(raw);
+		return Array.isArray(parsed) ? parsed.filter((p) => p && typeof p.name === "string" && p.name.trim()) : [];
+	} catch {
+		return [];
+	}
+}
+function saveFavoritePlayers(players) {
+	try {
+		window.localStorage.setItem(FAV_PLAYERS_STORAGE_KEY, JSON.stringify(players.slice(0, 30)));
 	} catch {}
 }
 function loadNotifiedMatchKeys() {
@@ -105096,6 +105825,8 @@ function App() {
 		sectionRef.current = section;
 	}, [section]);
 	const [favoriteTeams, setFavoriteTeams] = (0, import_react.useState)(() => loadFavoriteTeams());
+	const [favoriteLeagues, setFavoriteLeagues] = (0, import_react.useState)(() => loadFavoriteLeagues());
+	const [favoritePlayers, setFavoritePlayers] = (0, import_react.useState)(() => loadFavoritePlayers());
 	const [rustPreferences, setRustPreferences] = (0, import_react.useState)(() => loadRustPreferences());
 	const [notifications, setNotifications] = (0, import_react.useState)(() => loadNotifications());
 	const [toasts, setToasts] = (0, import_react.useState)([]);
@@ -105205,6 +105936,21 @@ function App() {
 		setFavoriteTeams((prev) => {
 			const next = prev.some((t) => t.name.toLowerCase() === team.name.toLowerCase()) ? prev.filter((t) => t.name.toLowerCase() !== team.name.toLowerCase()) : [team, ...prev].slice(0, 30);
 			saveFavoriteTeams(next);
+			return next;
+		});
+	}, []);
+	const handleToggleFavoriteLeague = (0, import_react.useCallback)((league) => {
+		setFavoriteLeagues((prev) => {
+			const next = prev.some((l) => l.id === league.id) ? prev.filter((l) => l.id !== league.id) : [league, ...prev].slice(0, 36);
+			saveFavoriteLeagues(next);
+			return next;
+		});
+	}, []);
+	const handleToggleFavoritePlayer = (0, import_react.useCallback)((player) => {
+		setFavoritePlayers((prev) => {
+			const key = (player.id || player.name).toLowerCase();
+			const next = prev.some((p) => (p.id || p.name).toLowerCase() === key) ? prev.filter((p) => (p.id || p.name).toLowerCase() !== key) : [player, ...prev].slice(0, 30);
+			saveFavoritePlayers(next);
 			return next;
 		});
 	}, []);
@@ -105416,9 +106162,10 @@ function App() {
 		} : n));
 	}, [section]);
 	(0, import_react.useEffect)(() => {
-		if (favoriteTeams.length === 0 || rustPreferences.kickoffReminder === "off") return;
+		const hasPlayerClubs = favoritePlayers.some((p) => Boolean(p.clubName));
+		if (favoriteTeams.length === 0 && !hasPlayerClubs || rustPreferences.kickoffReminder === "off") return;
 		let cancelled = false;
-		const favLower = favoriteTeams.map((t) => t.name.toLowerCase());
+		const favClubNames = [...favoriteTeams.map((t) => t.name), ...favoritePlayers.map((p) => p.clubName).filter((c) => Boolean(c))];
 		const leadMins = Number(rustPreferences.kickoffReminder);
 		const checkFavoriteMatches = async () => {
 			try {
@@ -105428,9 +106175,7 @@ function App() {
 				const now = Date.now();
 				let keysChanged = false;
 				for (const match of matches) {
-					const homeLower = match.homeTeam.toLowerCase();
-					const awayLower = match.awayTeam.toLowerCase();
-					if (!favLower.find((name) => homeLower.includes(name) || awayLower.includes(name))) continue;
+					if (!favClubNames.find((name) => doesFavoriteTeamMatch(name, match.homeTeam) || doesFavoriteTeamMatch(name, match.awayTeam))) continue;
 					const canWatch = match.isFeatured || Boolean(match.liveStreams?.length);
 					if (match.status === "live") {
 						const key = `live_${match.id}`;
@@ -105545,6 +106290,7 @@ function App() {
 		};
 	}, [
 		favoriteTeams,
+		favoritePlayers,
 		rustPreferences.kickoffReminder,
 		pushNotification
 	]);
@@ -106061,6 +106807,10 @@ function App() {
 						},
 						favoriteTeams,
 						onToggleFavoriteTeam: handleToggleFavoriteTeam,
+						favoriteLeagues,
+						onToggleFavoriteLeague: handleToggleFavoriteLeague,
+						favoritePlayers,
+						onToggleFavoritePlayer: handleToggleFavoritePlayer,
 						rustPreferences,
 						onUpdateRustPreferences: handleUpdateRustPreferences,
 						browserPermission,

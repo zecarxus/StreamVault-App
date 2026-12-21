@@ -70,6 +70,8 @@ import type {
   CatalogResponse,
   CatalogSourceId,
   ExtractedVideo,
+  FavoriteLeague,
+  FavoritePlayer,
   FavoriteTeam,
   FriendshipItem,
   HistoryEntry,
@@ -88,6 +90,7 @@ import {
   type AppSettings,
 } from './utils/themes';
 import {
+  doesFavoriteTeamMatch,
   loadRustPreferences,
   saveRustPreferences,
   type RustPreferences,
@@ -103,6 +106,8 @@ import { isRelayOwnerProfile } from './utils/relayCodes';
 
 const HISTORY_STORAGE_KEY = 'streamvault_link_history_v1';
 const FAV_TEAMS_STORAGE_KEY = 'streamvault_favorite_teams_v1';
+const FAV_LEAGUES_STORAGE_KEY = 'streamvault_favorite_leagues_v1';
+const FAV_PLAYERS_STORAGE_KEY = 'streamvault_favorite_players_v1';
 const NOTIFIED_MATCHES_STORAGE_KEY = 'streamvault_notified_matches_v1';
 const NOTIFICATIONS_STORAGE_KEY = 'streamvault_notifications_v1';
 
@@ -145,6 +150,50 @@ function loadFavoriteTeams(): FavoriteTeam[] {
 function saveFavoriteTeams(teams: FavoriteTeam[]): void {
   try {
     window.localStorage.setItem(FAV_TEAMS_STORAGE_KEY, JSON.stringify(teams.slice(0, 30)));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function loadFavoriteLeagues(): FavoriteLeague[] {
+  try {
+    const raw = window.localStorage.getItem(FAV_LEAGUES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (l) => l && typeof l.id === 'string' && l.id.trim() && typeof l.name === 'string' && l.name.trim(),
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFavoriteLeagues(leagues: FavoriteLeague[]): void {
+  try {
+    window.localStorage.setItem(FAV_LEAGUES_STORAGE_KEY, JSON.stringify(leagues.slice(0, 36)));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function loadFavoritePlayers(): FavoritePlayer[] {
+  try {
+    const raw = window.localStorage.getItem(FAV_PLAYERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((p) => p && typeof p.name === 'string' && p.name.trim())
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFavoritePlayers(players: FavoritePlayer[]): void {
+  try {
+    window.localStorage.setItem(FAV_PLAYERS_STORAGE_KEY, JSON.stringify(players.slice(0, 30)));
   } catch {
     // Ignore quota errors
   }
@@ -332,8 +381,14 @@ export function App() {
     sectionRef.current = section;
   }, [section]);
 
-  // Favorite Teams, Rust Preferences & Notifications state
+  // Favorite Teams/Leagues/Players, Rust Preferences & Notifications state
   const [favoriteTeams, setFavoriteTeams] = useState<FavoriteTeam[]>(() => loadFavoriteTeams());
+  const [favoriteLeagues, setFavoriteLeagues] = useState<FavoriteLeague[]>(() =>
+    loadFavoriteLeagues(),
+  );
+  const [favoritePlayers, setFavoritePlayers] = useState<FavoritePlayer[]>(() =>
+    loadFavoritePlayers(),
+  );
   const [rustPreferences, setRustPreferences] = useState<RustPreferences>(() =>
     loadRustPreferences(),
   );
@@ -470,6 +525,29 @@ export function App() {
         ? prev.filter((t) => t.name.toLowerCase() !== team.name.toLowerCase())
         : [team, ...prev].slice(0, 30);
       saveFavoriteTeams(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleFavoriteLeague = useCallback((league: FavoriteLeague) => {
+    setFavoriteLeagues((prev) => {
+      const exists = prev.some((l) => l.id === league.id);
+      const next = exists
+        ? prev.filter((l) => l.id !== league.id)
+        : [league, ...prev].slice(0, 36);
+      saveFavoriteLeagues(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleFavoritePlayer = useCallback((player: FavoritePlayer) => {
+    setFavoritePlayers((prev) => {
+      const key = (player.id || player.name).toLowerCase();
+      const exists = prev.some((p) => (p.id || p.name).toLowerCase() === key);
+      const next = exists
+        ? prev.filter((p) => (p.id || p.name).toLowerCase() !== key)
+        : [player, ...prev].slice(0, 30);
+      saveFavoritePlayers(next);
       return next;
     });
   }, []);
@@ -756,12 +834,18 @@ export function App() {
     );
   }, [section]);
 
-  // Check Rust live & upcoming matches for Favorite Team kickoff alerts (on mount + every 3 mins)
+  // Check Rust live & upcoming matches for Favorite Team & Player kickoff alerts (on mount + every 3 mins)
   useEffect(() => {
-    if (favoriteTeams.length === 0 || rustPreferences.kickoffReminder === 'off') return;
+    const hasPlayerClubs = favoritePlayers.some((p) => Boolean(p.clubName));
+    if ((favoriteTeams.length === 0 && !hasPlayerClubs) || rustPreferences.kickoffReminder === 'off') {
+      return;
+    }
 
     let cancelled = false;
-    const favLower = favoriteTeams.map((t) => t.name.toLowerCase());
+    const favClubNames = [
+      ...favoriteTeams.map((t) => t.name),
+      ...favoritePlayers.map((p) => p.clubName).filter((c): c is string => Boolean(c)),
+    ];
     const leadMins = Number(rustPreferences.kickoffReminder);
 
     const checkFavoriteMatches = async () => {
@@ -775,10 +859,10 @@ export function App() {
         let keysChanged = false;
 
         for (const match of matches) {
-          const homeLower = match.homeTeam.toLowerCase();
-          const awayLower = match.awayTeam.toLowerCase();
-          const matchedTeam = favLower.find(
-            (name) => homeLower.includes(name) || awayLower.includes(name),
+          const matchedTeam = favClubNames.find(
+            (name) =>
+              doesFavoriteTeamMatch(name, match.homeTeam) ||
+              doesFavoriteTeamMatch(name, match.awayTeam),
           );
           if (!matchedTeam) continue;
           const canWatch = match.isFeatured || Boolean(match.liveStreams?.length);
@@ -911,7 +995,7 @@ export function App() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [favoriteTeams, rustPreferences.kickoffReminder, pushNotification]);
+  }, [favoriteTeams, favoritePlayers, rustPreferences.kickoffReminder, pushNotification]);
 
   const handleUpdateSettings = useCallback((next: AppSettings) => {
     setSettings(next);
@@ -1546,6 +1630,10 @@ export function App() {
             }}
             favoriteTeams={favoriteTeams}
             onToggleFavoriteTeam={handleToggleFavoriteTeam}
+            favoriteLeagues={favoriteLeagues}
+            onToggleFavoriteLeague={handleToggleFavoriteLeague}
+            favoritePlayers={favoritePlayers}
+            onToggleFavoritePlayer={handleToggleFavoritePlayer}
             rustPreferences={rustPreferences}
             onUpdateRustPreferences={handleUpdateRustPreferences}
             browserPermission={browserPermission}

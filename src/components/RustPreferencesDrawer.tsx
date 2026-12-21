@@ -229,9 +229,14 @@ export function RustPreferencesDrawer({
           <div className="border-t border-[#34245C]" />
 
           {/* My Leagues */}
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display text-sm font-bold text-white">My Leagues</h3>
+              <div className="flex items-baseline gap-2">
+                <h3 className="font-display text-sm font-bold text-white">My Leagues</h3>
+                <span className="font-mono text-[10px] text-purple-300/75 tabular-nums">
+                  {preferences.selectedLeagueIds.length}/{ALL_RUST_LEAGUE_IDS.length}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() =>
@@ -246,37 +251,45 @@ export function RustPreferencesDrawer({
               </button>
             </div>
             <p className="text-xs leading-relaxed text-purple-200/70">
-              Pick the leagues you want shown in Rust fixtures and tables.
+              Major leagues, MLS, Brasileirão, and Saudi Pro League are on by default. Toggle any other league or cup below.
             </p>
 
-            <div className="space-y-1.5 pt-1">
-              {RUST_PRO_LEAGUES.map((league) => {
-                const checked = selectedSet.has(league.id);
-                return (
-                  <button
-                    key={league.id}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={checked}
-                    onClick={() => toggleLeague(league.id)}
-                    className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-sm transition hover:bg-[#140E24]"
-                  >
-                    <span
-                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
-                        checked
-                          ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
-                          : 'border-[#47337A] bg-[#140E24] text-transparent'
-                      }`}
-                    >
-                      <Check className="h-3.5 w-3.5 stroke-[3]" />
-                    </span>
-                    <span className={checked ? 'font-medium text-white' : 'text-purple-200/65'}>
-                      {league.name}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            {(['major', 'more'] as const).map((groupKey) => {
+              const items = RUST_PRO_LEAGUES.filter((l) => l.group === groupKey);
+              return (
+                <div key={groupKey} className="space-y-1 pt-1">
+                  <div className="px-2 pb-0.5 font-mono text-[10px] font-semibold tracking-wider text-purple-300/75 uppercase">
+                    {groupKey === 'major' ? 'Major Leagues (Default)' : 'More Leagues & Cups'}
+                  </div>
+                  {items.map((league) => {
+                    const checked = selectedSet.has(league.id);
+                    return (
+                      <button
+                        key={league.id}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={checked}
+                        onClick={() => toggleLeague(league.id)}
+                        className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-sm transition hover:bg-[#140E24]"
+                      >
+                        <span
+                          className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
+                            checked
+                              ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
+                              : 'border-[#47337A] bg-[#140E24] text-transparent'
+                          }`}
+                        >
+                          <Check className="h-3.5 w-3.5 stroke-[3]" />
+                        </span>
+                        <span className={checked ? 'font-medium text-white' : 'text-purple-200/65'}>
+                          {league.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
           </div>
         </div>
 

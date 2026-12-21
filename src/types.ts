@@ -17,6 +17,7 @@ export type CatalogCategory =
   | 'japanese'
   | 'live'
   | 'featured'
+  | 'my-league'
   | 'football'
   | 'news';
 
@@ -230,6 +231,19 @@ export interface FavoriteTeam {
   name: string;
   logo?: string;
   league?: string;
+}
+
+export interface FavoriteLeague {
+  id: string;
+  name: string;
+}
+
+export interface FavoritePlayer {
+  id?: string;
+  name: string;
+  clubName?: string;
+  clubId?: string;
+  photo?: string;
 }
 
 export interface NotificationItem {

@@ -10,6 +10,8 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import type {
   CatalogCategory,
+  FavoriteLeague,
+  FavoritePlayer,
   FavoriteTeam,
   SportsArticleItem,
   SportsMatchItem,
@@ -18,6 +20,8 @@ import type {
 import {
   formatRustCountdown,
   formatRustKickoffClock,
+  getMatchFavoriteInfo,
+  leagueMatchesAnyFavorite,
   leagueMatchesSelectedIds,
   matchBelongsToLeagueIds,
   type RustPreferences,
@@ -35,8 +39,11 @@ interface RustSportsViewProps {
   loading: boolean;
   error: string | null;
   favoriteTeams: FavoriteTeam[];
+  favoriteLeagues: FavoriteLeague[];
+  favoritePlayers: FavoritePlayer[];
   preferences: RustPreferences;
   onOpenPreferences: () => void;
+  onOpenFavorites: (tab?: 'teams' | 'leagues' | 'players') => void;
   onToggleFavoriteTeam: (team: FavoriteTeam) => void;
   onRetry: () => void;
   onResetFilter: () => void;
@@ -97,8 +104,11 @@ export function RustSportsView({
   loading,
   error,
   favoriteTeams,
+  favoriteLeagues,
+  favoritePlayers,
   preferences,
   onOpenPreferences,
+  onOpenFavorites,
   onToggleFavoriteTeam,
   onRetry,
   onResetFilter,
@@ -121,15 +131,31 @@ export function RustSportsView({
     [preferences.selectedLeagueIds],
   );
 
-  // Filter fixtures and standings by user's "My Leagues" preference
-  const visibleMatches = useMemo(
-    () => matches.filter((m) => matchBelongsToLeagueIds(m, selectedLeagueSet)),
-    [matches, selectedLeagueSet],
-  );
-  const visibleStandings = useMemo(
-    () => standings.filter((l) => leagueMatchesSelectedIds(l, selectedLeagueSet)),
-    [standings, selectedLeagueSet],
-  );
+  const isMyLeagueView = category === 'my-league' && !query && !tag;
+  const totalFavorites =
+    favoriteTeams.length + favoriteLeagues.length + favoritePlayers.length;
+
+  // In My League, show ONLY matches matching favorited teams, leagues, or players' clubs
+  // (ignoring Preferences league hide toggles so favorites always show).
+  const visibleMatches = useMemo(() => {
+    if (isMyLeagueView) {
+      return matches.filter(
+        (m) =>
+          getMatchFavoriteInfo(m, favoriteTeams, favoriteLeagues, favoritePlayers)
+            .matched,
+      );
+    }
+    return matches.filter((m) => matchBelongsToLeagueIds(m, selectedLeagueSet));
+  }, [isMyLeagueView, matches, selectedLeagueSet, favoriteTeams, favoriteLeagues, favoritePlayers]);
+
+  const visibleStandings = useMemo(() => {
+    if (isMyLeagueView) {
+      return standings.filter((l) =>
+        leagueMatchesAnyFavorite(l, favoriteTeams, favoriteLeagues, favoritePlayers),
+      );
+    }
+    return standings.filter((l) => leagueMatchesSelectedIds(l, selectedLeagueSet));
+  }, [isMyLeagueView, standings, selectedLeagueSet, favoriteTeams, favoriteLeagues, favoritePlayers]);
 
   const favNamesLower = useMemo(
     () => new Set(favoriteTeams.map((t) => t.name.toLowerCase())),
@@ -186,8 +212,14 @@ export function RustSportsView({
     const streamCount = match.liveStreams?.length || 0;
     const isStreamEligible = canGoLive(match);
     const homeFav = isTeamFav(match.homeTeam);
-    const awayFav = isTeamFav(match.awayTeam);
-    const hasFavorite = homeFav || awayFav;
+    const favInfo = getMatchFavoriteInfo(
+      match,
+      favoriteTeams,
+      favoriteLeagues,
+      favoritePlayers,
+    );
+    const hasFavorite = favInfo.matched;
+    const favLabel = favInfo.reasons[0] || '';
     const kickoffClock = formatRustKickoffClock(match.startTime, preferences);
     const countdown = !isLive ? formatRustCountdown(match.startTime, nowMs) : null;
 
@@ -239,9 +271,9 @@ export function RustSportsView({
               <Star className={`h-3.5 w-3.5 ${hasFavorite ? 'fill-current' : ''}`} />
             </button>
             {hasFavorite && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300">
-                <Bell className="h-2.5 w-2.5" />
-                Following
+              <span className="inline-flex max-w-[160px] shrink-0 items-center gap-1 truncate rounded-full bg-amber-400/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300">
+                <Bell className="h-2.5 w-2.5 shrink-0" />
+                <span className="truncate">{favLabel ? favLabel : 'Following'}</span>
               </span>
             )}
           </div>
@@ -387,25 +419,52 @@ export function RustSportsView({
     );
   };
 
-  const noLeaguesSelected = preferences.selectedLeagueIds.length === 0;
+  const noLeaguesSelected = !isMyLeagueView && preferences.selectedLeagueIds.length === 0;
 
   return (
     <div className="space-y-6">
-      {/* Rust Sub-View Bar: Counts + Preferences + League Tables */}
+      {/* Rust Sub-View Bar: Counts + Favorites / Preferences + League Tables */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-xs text-purple-200/80">
-          <span className="font-mono font-semibold text-purple-300 tabular-nums">
-            {liveStreamMatches.length} live streams
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-mono text-sky-300 tabular-nums">
-            {featuredMatches.length} featured
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-mono tabular-nums">{visibleMatches.length} fixtures</span>
+          {isMyLeagueView ? (
+            <>
+              <span className="font-mono font-semibold text-amber-300 tabular-nums">
+                {favoriteTeams.length} {favoriteTeams.length === 1 ? 'team' : 'teams'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-purple-200 tabular-nums">
+                {favoriteLeagues.length} {favoriteLeagues.length === 1 ? 'league' : 'leagues'}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-sky-300 tabular-nums">
+                {favoritePlayers.length} {favoritePlayers.length === 1 ? 'player' : 'players'}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="font-mono font-semibold text-purple-300 tabular-nums">
+                {liveStreamMatches.length} live streams
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-sky-300 tabular-nums">
+                {featuredMatches.length} featured
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">{visibleMatches.length} fixtures</span>
+            </>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenFavorites('teams')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-semibold whitespace-nowrap text-amber-200 backdrop-blur-md transition hover:border-amber-300 hover:bg-amber-400/20"
+          >
+            <Star className="h-3.5 w-3.5" />
+            <span>Favorites</span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenPreferences}
@@ -439,6 +498,9 @@ export function RustSportsView({
             <h2 className="flex items-center gap-2 font-display text-base font-bold text-white">
               <Trophy className="h-4 w-4 text-[#A855F7]" />
               <span>Standings</span>
+              <span className="font-mono text-[11px] font-normal text-purple-300/75 tabular-nums">
+                {activeLeague.rows.length} teams
+              </span>
             </h2>
             <div className="flex flex-wrap items-center gap-1.5">
               {visibleStandings.map((league) => {
@@ -461,9 +523,9 @@ export function RustSportsView({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="max-h-[65vh] overflow-auto">
             <table className="w-full text-left text-xs">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-[#140E24]">
                 <tr className="border-b border-[#34245C] font-mono text-[10px] tracking-wider text-purple-300/75 uppercase">
                   <th className="py-2 pr-2">#</th>
                   <th className="py-2 pr-3">Club</th>
@@ -516,8 +578,41 @@ export function RustSportsView({
         </section>
       )}
 
-      {/* No leagues selected state */}
-      {noLeaguesSelected ? (
+      {/* Empty states */}
+      {isMyLeagueView && totalFavorites === 0 ? (
+        <div className="rounded-2xl border border-[#34245C] bg-[#140E24]/85 px-6 py-12 text-center backdrop-blur-md">
+          <Star className="mx-auto h-8 w-8 text-amber-300/80" />
+          <p className="mt-3 text-sm font-semibold text-white">
+            Your My League feed is empty.
+          </p>
+          <p className="mt-1 text-xs text-purple-200/70">
+            Star your favorite teams, leagues, or players and only their matches and tables will show here.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => onOpenFavorites('teams')}
+              className="rounded-lg bg-[#A855F7] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#C084FC]"
+            >
+              Add Teams
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenFavorites('leagues')}
+              className="rounded-lg border border-[#34245C] bg-[#0B0714]/85 px-3.5 py-2 text-xs font-semibold text-purple-100 transition hover:border-[#A855F7]"
+            >
+              Add Leagues
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenFavorites('players')}
+              className="rounded-lg border border-[#34245C] bg-[#0B0714]/85 px-3.5 py-2 text-xs font-semibold text-purple-100 transition hover:border-[#A855F7]"
+            >
+              Add Players
+            </button>
+          </div>
+        </div>
+      ) : noLeaguesSelected ? (
         <div className="rounded-2xl border border-[#34245C] bg-[#140E24]/82 px-6 py-12 text-center backdrop-blur-md">
           <SlidersHorizontal className="mx-auto h-8 w-8 text-purple-300/60" />
           <p className="mt-3 text-sm font-semibold text-white">
@@ -572,7 +667,9 @@ export function RustSportsView({
                         ? 'Live Featured Streams'
                         : category === 'featured'
                           ? 'Featured Matches'
-                          : 'Upcoming Fixtures'}
+                          : category === 'my-league'
+                            ? 'My League'
+                            : 'Upcoming Fixtures'}
                 </h2>
                 {(category !== 'all' || tag || query) && (
                   <button
@@ -595,20 +692,33 @@ export function RustSportsView({
                 <p className="mt-3 text-sm font-semibold text-white">
                   {category === 'live'
                     ? 'No featured matches are live right now.'
-                    : 'No matches matched this filter right now.'}
+                    : category === 'my-league'
+                      ? 'No upcoming matches found for your favorites right now.'
+                      : 'No matches matched this filter right now.'}
                 </p>
                 {category === 'live' && (
                   <p className="mt-1 text-xs text-purple-200/70">
                     Only featured matches go live — check the Featured tab for upcoming broadcasts.
                   </p>
                 )}
-                <button
-                  type="button"
-                  onClick={onResetFilter}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#A855F7] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#C084FC]"
-                >
-                  Show All Matches
-                </button>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  {category === 'my-league' && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenFavorites('teams')}
+                      className="rounded-lg border border-amber-400/40 bg-amber-400/15 px-4 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/25"
+                    >
+                      Manage Favorites
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onResetFilter}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#A855F7] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#C084FC]"
+                  >
+                    Show All Matches
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
