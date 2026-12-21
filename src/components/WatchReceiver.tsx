@@ -138,7 +138,9 @@ export function WatchReceiver({
             useRelay={useRelay}
             theaterGlow={savedSettings.theaterGlow}
             defaultPlaybackRate={savedSettings.defaultPlaybackRate}
-            onToggleRelay={() => setUseRelay((r) => !r)}
+            onToggleRelay={() => {
+              if (useRelay) setUseRelay(false);
+            }}
             onOpenCast={(el) => {
               setVideoEl(el);
               setCastOpen(true);

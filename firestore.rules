@@ -51,6 +51,32 @@ service cloud.firestore {
       return exists(uPath) && get(uPath).data.shareWatchHistory == true;
     }
 
+    function isRelayOwner() {
+      let ownerPath = /databases/$(database)/documents/usernames/zecarxusxd;
+      return isSignedIn()
+        && exists(ownerPath)
+        && get(ownerPath).data.uid == request.auth.uid;
+    }
+
+    function isValidRelayCode(code) {
+      return code is string && code.size() == 9 && code.matches('^[A-Z2-9]{4}-[A-Z2-9]{4}$');
+    }
+
+    function isValidRelayCodeCreate(data, code) {
+      return data.keys().hasAll(['code', 'createdBy', 'createdAt', 'used'])
+        && data.keys().hasOnly(['code', 'note', 'createdBy', 'createdAt', 'used', 'usedBy', 'usedAt'])
+        && isValidRelayCode(data.code)
+        && data.code == code
+        && isValidId(data.createdBy)
+        && data.createdBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.used is bool
+        && data.used == false
+        && (!('note' in data) || (data.note is string && data.note.size() <= 60))
+        && !('usedBy' in data)
+        && !('usedAt' in data);
+    }
+
     function isValidUsernameClaim(data, username) {
       return data.keys().hasAll(['uid', 'username', 'displayName', 'createdAt'])
         && data.keys().hasOnly(['uid', 'username', 'displayName', 'createdAt'])
@@ -366,6 +392,32 @@ service cloud.firestore {
           && isAcceptedFriendDoc(friendshipId);
         allow update, delete: if false;
       }
+    }
+
+    match /relayCodes/{code} {
+      allow get: if isSignedIn() && isValidRelayCode(code);
+      allow list: if isRelayOwner();
+      allow create: if isRelayOwner()
+        && isValidRelayCode(code)
+        && isValidRelayCodeCreate(incoming(), code)
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/relayCodes/$(code));
+      allow update: if isSignedIn()
+        && isValidRelayCode(code)
+        && incoming().keys().hasOnly(['code', 'note', 'createdBy', 'createdAt', 'used', 'usedBy', 'usedAt'])
+        && existing().used == false
+        && incoming().used == true
+        && incoming().code == existing().code
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (!('note' in existing()) || incoming().note == existing().note)
+        && incoming().usedBy is string
+        && isValidId(incoming().usedBy)
+        && incoming().usedBy == request.auth.uid
+        && incoming().usedAt is timestamp
+        && incoming().usedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['used', 'usedBy', 'usedAt']);
+      allow delete: if isRelayOwner() && isValidRelayCode(code);
     }
   }
 }

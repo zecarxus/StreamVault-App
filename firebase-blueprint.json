@@ -123,6 +123,21 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "friendshipId", "senderId", "senderUsername", "text", "createdAt"]
+    },
+    "RelayCode": {
+      "title": "RelayCode",
+      "description": "One-time owner-issued access code granting a single Server Relay watch session.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 9, "maxLength": 9, "pattern": "^[A-Z2-9]{4}-[A-Z2-9]{4}$" },
+        "note": { "type": "string", "maxLength": 60 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "used": { "type": "boolean" },
+        "usedBy": { "type": "string", "maxLength": 128 },
+        "usedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "createdBy", "createdAt", "used"]
     }
   },
   "firestore": {
@@ -153,6 +168,10 @@
     "/avatars/{userId}": {
       "schema": { "$ref": "#/entities/UserAvatar" },
       "description": "Custom profile picture thumbnails accessible to the owner and accepted friends."
+    },
+    "/relayCodes/{code}": {
+      "schema": { "$ref": "#/entities/RelayCode" },
+      "description": "Single-use Server Relay access codes created and managed exclusively by owner @zecarxusxd."
     }
   }
 }

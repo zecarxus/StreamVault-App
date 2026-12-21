@@ -34,8 +34,110 @@
       defer
       src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"
     ></script>
+    <style id="sv-boot-curtain-style">
+      #sv-boot-curtain {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #050507;
+        overflow: hidden;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #sv-boot-curtain::before {
+        content: "";
+        position: absolute;
+        width: 440px;
+        height: 440px;
+        border-radius: 9999px;
+        background: radial-gradient(circle, rgba(229, 9, 20, 0.34) 0%, rgba(139, 6, 14, 0.14) 44%, rgba(5, 5, 7, 0) 74%);
+        animation: svBootBloom 1.4s ease-out forwards;
+      }
+      #sv-boot-curtain svg {
+        position: relative;
+        z-index: 1;
+        filter: drop-shadow(0 14px 36px rgba(229, 9, 20, 0.5));
+        animation: svBootPulse 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      #sv-boot-curtain .sv-boot-wordmark {
+        position: relative;
+        z-index: 1;
+        margin-top: 14px;
+        font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+        font-size: clamp(2.1rem, 6vw, 3.6rem);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: #ffffff;
+        line-height: 1.05;
+      }
+      #sv-boot-curtain .sv-boot-wordmark span {
+        color: #e50914;
+      }
+      @keyframes svBootBloom {
+        from { opacity: 0.2; transform: scale(0.78); }
+        to { opacity: 0.72; transform: scale(1.08); }
+      }
+      @keyframes svBootPulse {
+        from { opacity: 0.86; transform: scale(0.94); }
+        to { opacity: 1; transform: scale(1); }
+      }
+    </style>
   </head>
   <body class="bg-[var(--sv-bg)] text-[var(--sv-text)] antialiased">
+    <div id="sv-boot-curtain" aria-hidden="true">
+      <svg width="96" height="106" viewBox="0 0 120 132" fill="none">
+        <defs>
+          <linearGradient id="svBootSBase" x1="20" y1="16" x2="96" y2="116" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ff3944" />
+            <stop offset="46%" stop-color="#e50914" />
+            <stop offset="100%" stop-color="#8b040c" />
+          </linearGradient>
+          <linearGradient id="svBootSHighlight" x1="30" y1="14" x2="88" y2="118" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ff9ea4" stop-opacity="0.7" />
+            <stop offset="45%" stop-color="#ff2b37" stop-opacity="0.2" />
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.35" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M90 31C84 18 67 14 49 17C31 20 22 33 25 46C28 60 45 63 62 67C80 71 95 79 92 96C89 112 72 119 50 116C34 114 24 106 19 95"
+          transform="translate(2.5 3.5)"
+          stroke="#460106"
+          stroke-width="25"
+          stroke-linecap="butt"
+        />
+        <path
+          d="M90 31C84 18 67 14 49 17C31 20 22 33 25 46C28 60 45 63 62 67C80 71 95 79 92 96C89 112 72 119 50 116C34 114 24 106 19 95"
+          stroke="url(#svBootSBase)"
+          stroke-width="22"
+          stroke-linecap="butt"
+        />
+        <path
+          d="M84 27C77 18 63 16 49 19C35 21 28 31 30 41C33 52 47 55 62 59"
+          stroke="url(#svBootSHighlight)"
+          stroke-width="4"
+          stroke-linecap="round"
+        />
+      </svg>
+      <div class="sv-boot-wordmark"><span>Stream</span>Vault</div>
+    </div>
+    <script>
+      (function () {
+        try {
+          var isWatch = /[?&]watch=/.test(window.location.search);
+          var seen = window.sessionStorage.getItem('streamvault_intro_seen_v2') === '1';
+          if (isWatch || seen) {
+            var curtain = document.getElementById('sv-boot-curtain');
+            if (curtain) curtain.remove();
+            var st = document.getElementById('sv-boot-curtain-style');
+            if (st) st.remove();
+          }
+        } catch (e) {}
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

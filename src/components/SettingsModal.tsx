@@ -1,8 +1,29 @@
-import { Check, Download, Heart, RefreshCw, RotateCcw, ShieldCheck, Smartphone, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Download,
+  Heart,
+  KeyRound,
+  Loader2,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Smartphone,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { UserProfile } from '../types';
 import { getCurrentAppVersion } from '../utils/appUpdate';
+import {
+  RELAY_CODE_NOTE_MAX,
+  deleteRelayCode,
+  generateRelayCode,
+  listRelayCodes,
+  type RelayCodeRecord,
+} from '../utils/relayCodes';
 import {
   APP_THEMES,
   BANNER_ARTWORKS,
@@ -21,6 +42,11 @@ interface SettingsModalProps {
   onCheckForUpdates?: () => Promise<'found' | 'up-to-date' | 'unavailable'>;
   profile?: UserProfile | null;
   onUpdateAvatar?: (nextAvatar: string | undefined) => void;
+  isOwner?: boolean;
+  ownerUid?: string | null;
+  effectiveUseRelay?: boolean;
+  relayPassArmed?: boolean;
+  onRequestRelayToggle?: (next: boolean) => void;
 }
 
 function ToggleRow({
@@ -75,12 +101,39 @@ export function SettingsModal({
   onCheckForUpdates,
   profile,
   onUpdateAvatar,
+  isOwner = false,
+  ownerUid = null,
+  effectiveUseRelay,
+  relayPassArmed = false,
+  onRequestRelayToggle,
 }: SettingsModalProps) {
   const { isInstallable, isInstalled, install } = usePWAInstall();
-  const [appVersion, setAppVersion] = useState<string>('1.0.0');
+  const [appVersion, setAppVersion] = useState<string>('1.1.0');
   const [updateCheckState, setUpdateCheckState] = useState<
     'idle' | 'checking' | 'up-to-date' | 'unavailable'
   >('idle');
+
+  // Owner-only Relay Access Code manager state
+  const [relayCodes, setRelayCodes] = useState<RelayCodeRecord[]>([]);
+  const [codesLoading, setCodesLoading] = useState(false);
+  const [codesError, setCodesError] = useState<string | null>(null);
+  const [codeNote, setCodeNote] = useState('');
+  const [creatingCode, setCreatingCode] = useState(false);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  const loadCodes = useCallback(async () => {
+    if (!isOwner || !ownerUid) return;
+    setCodesLoading(true);
+    setCodesError(null);
+    try {
+      const items = await listRelayCodes(50);
+      setRelayCodes(items);
+    } catch {
+      setCodesError('Could not load relay codes. Make sure you are online.');
+    } finally {
+      setCodesLoading(false);
+    }
+  }, [isOwner, ownerUid]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -88,10 +141,58 @@ export function SettingsModal({
     void getCurrentAppVersion().then((v) => {
       if (active) setAppVersion(v);
     });
+    if (isOwner && ownerUid) {
+      void loadCodes();
+    }
     return () => {
       active = false;
     };
-  }, [isOpen]);
+  }, [isOpen, isOwner, ownerUid, loadCodes]);
+
+  const handleGenerateCode = async () => {
+    if (!isOwner || !ownerUid || creatingCode) return;
+    setCreatingCode(true);
+    setCodesError(null);
+    try {
+      const created = await generateRelayCode(ownerUid, codeNote);
+      setRelayCodes((prev) => [created, ...prev]);
+      setCodeNote('');
+      try {
+        await navigator.clipboard.writeText(created.code);
+        setCopiedCode(created.code);
+        window.setTimeout(() => setCopiedCode((prev) => (prev === created.code ? null : prev)), 2200);
+      } catch {
+        // Clipboard optional
+      }
+    } catch {
+      setCodesError('Could not generate a code right now. Please try again.');
+    } finally {
+      setCreatingCode(false);
+    }
+  };
+
+  const handleCopyCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      window.setTimeout(() => setCopiedCode((prev) => (prev === code ? null : prev)), 2000);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handleDeleteCode = async (code: string) => {
+    setCodesError(null);
+    try {
+      await deleteRelayCode(code);
+      setRelayCodes((prev) => prev.filter((item) => item.code !== code));
+    } catch {
+      setCodesError('Could not delete that code.');
+    }
+  };
+
+  const relaySwitchChecked =
+    typeof effectiveUseRelay === 'boolean' ? effectiveUseRelay : settings.useRelay;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -272,9 +373,23 @@ export function SettingsModal({
 
             <ToggleRow
               label="Ad-Free Server Relay"
-              description="On by default to bypass CORS and block trackers. Turn off to use direct playback (zero server bandwidth inside the Android app)."
-              checked={settings.useRelay}
-              onChange={(useRelay) => onUpdateSettings({ ...settings, useRelay })}
+              description={
+                isOwner
+                  ? 'Direct mode is default. Owner access (@ZecarxusXD) can toggle Server Relay anytime.'
+                  : relaySwitchChecked
+                    ? relayPassArmed
+                      ? '1-time Relay pass ready — applies to your next watch, then returns to Direct.'
+                      : 'Active for this watch session. Turning off returns to Direct mode.'
+                    : 'Direct mode is default. Turn on with a 1-time access code from @ZecarxusXD.'
+              }
+              checked={relaySwitchChecked}
+              onChange={(nextRelay) => {
+                if (onRequestRelayToggle) {
+                  onRequestRelayToggle(nextRelay);
+                } else {
+                  onUpdateSettings({ ...settings, useRelay: nextRelay });
+                }
+              }}
             />
 
             <ToggleRow
@@ -282,7 +397,140 @@ export function SettingsModal({
               description="Display sample stream links below the URL box."
               checked={settings.showSampleLinks}
               onChange={(showSampleLinks) => onUpdateSettings({ ...settings, showSampleLinks })}
-            />          </div>
+            />
+          </div>
+
+          {/* Owner-Only One-Time Relay Access Codes */}
+          {isOwner && ownerUid && (
+            <div className="space-y-3 rounded-xl border border-[var(--sv-accent)]/40 bg-[var(--sv-bg)] p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 shrink-0 text-[var(--sv-accent)]" />
+                  <div>
+                    <h3 className="font-display text-sm font-semibold text-[var(--sv-text)]">
+                      Owner Relay Codes
+                    </h3>
+                    <p className="text-[11px] text-[var(--sv-muted)]">
+                      Generate 1-time codes for others to use Server Relay once.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={codesLoading}
+                  onClick={() => void loadCodes()}
+                  className="rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] p-1.5 text-[var(--sv-muted)] transition hover:text-[var(--sv-text)] disabled:opacity-50"
+                  title="Refresh relay codes"
+                  aria-label="Refresh relay codes"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${codesLoading ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  maxLength={RELAY_CODE_NOTE_MAX}
+                  value={codeNote}
+                  onChange={(e) => setCodeNote(e.target.value)}
+                  placeholder="Optional label (e.g. Alex)"
+                  className="min-w-0 flex-1 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-3 py-2 text-xs text-[var(--sv-text)] placeholder:text-[var(--sv-muted)]/60 focus:border-[var(--sv-accent)] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={creatingCode}
+                  onClick={() => void handleGenerateCode()}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--sv-accent)] px-3 py-2 text-xs font-semibold text-[var(--sv-accent-fg)] transition hover:bg-[var(--sv-accent-hover)] disabled:opacity-60"
+                >
+                  {creatingCode ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="h-3.5 w-3.5" />
+                  )}
+                  <span>Generate</span>
+                </button>
+              </div>
+
+              {codesError && (
+                <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-400">
+                  {codesError}
+                </p>
+              )}
+
+              {codesLoading && relayCodes.length === 0 ? (
+                <p className="py-2 text-center text-xs text-[var(--sv-muted)]">Loading codes…</p>
+              ) : relayCodes.length === 0 ? (
+                <p className="py-1 text-center text-xs text-[var(--sv-muted)]">
+                  No codes created yet. Generate one above to share.
+                </p>
+              ) : (
+                <div className="max-h-52 space-y-1.5 overflow-y-auto pr-0.5">
+                  {relayCodes.map((item) => {
+                    const isCopied = copiedCode === item.code;
+                    return (
+                      <div
+                        key={item.code}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-3 py-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`font-mono text-xs font-semibold tracking-wider ${
+                                item.used
+                                  ? 'text-[var(--sv-muted)] line-through'
+                                  : 'text-[var(--sv-text)]'
+                              }`}
+                            >
+                              {item.code}
+                            </span>
+                            <span
+                              className={`font-mono text-[10px] font-medium ${
+                                item.used ? 'text-[var(--sv-muted)]' : 'text-emerald-400'
+                              }`}
+                            >
+                              {item.used ? 'Used' : 'Unused'}
+                            </span>
+                          </div>
+                          {item.note && (
+                            <p className="truncate text-[11px] text-[var(--sv-muted)]">
+                              {item.note}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          {!item.used && (
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyCode(item.code)}
+                              className="rounded-md border border-[var(--sv-border)] bg-[var(--sv-bg)] p-1.5 text-[var(--sv-muted)] transition hover:text-[var(--sv-text)]"
+                              title="Copy code"
+                              aria-label={`Copy code ${item.code}`}
+                            >
+                              {isCopied ? (
+                                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteCode(item.code)}
+                            className="rounded-md border border-[var(--sv-border)] bg-[var(--sv-bg)] p-1.5 text-[var(--sv-muted)] transition hover:border-red-500/50 hover:text-red-400"
+                            title={item.used ? 'Remove used code' : 'Revoke code'}
+                            aria-label={`Delete code ${item.code}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Theater Preferences */}
           <div className="space-y-2.5">

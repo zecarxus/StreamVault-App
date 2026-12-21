@@ -52,7 +52,9 @@ interface BrowseSectionProps {
   useRelay: boolean;
   theaterGlow: boolean;
   defaultPlaybackRate: number;
-  onToggleRelay: () => void;
+  onToggleRelay: (videoUrl?: string) => void;
+  onRelaySessionBind?: (videoUrl: string) => void;
+  onRelaySessionEnd?: (videoUrl: string) => void;
   onOpenCast: (video: ExtractedVideo, el?: HTMLVideoElement | null) => void;
   onVideoElementReady: (el: HTMLVideoElement | null) => void;
   onRecordHistory: (
@@ -332,6 +334,8 @@ export function BrowseSection({
   theaterGlow,
   defaultPlaybackRate,
   onToggleRelay,
+  onRelaySessionBind,
+  onRelaySessionEnd,
   onOpenCast,
   onVideoElementReady,
   onRecordHistory,
@@ -1167,6 +1171,8 @@ export function BrowseSection({
                 theaterGlow={theaterGlow}
                 defaultPlaybackRate={defaultPlaybackRate}
                 onToggleRelay={onToggleRelay}
+                onRelaySessionBind={onRelaySessionBind}
+                onRelaySessionEnd={onRelaySessionEnd}
                 onOpenCast={(el) => onOpenCast(activeRustDirectVideo, el)}
                 onVideoElementReady={onVideoElementReady}
               />
@@ -1355,6 +1361,8 @@ export function BrowseSection({
                   theaterGlow={theaterGlow}
                   defaultPlaybackRate={defaultPlaybackRate}
                   onToggleRelay={onToggleRelay}
+                  onRelaySessionBind={onRelaySessionBind}
+                  onRelaySessionEnd={onRelaySessionEnd}
                   onOpenCast={(el) => onOpenCast(activeVideo, el)}
                   onVideoElementReady={onVideoElementReady}
                 />

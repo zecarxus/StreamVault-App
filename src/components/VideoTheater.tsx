@@ -28,7 +28,10 @@ interface VideoTheaterProps {
   useRelay: boolean;
   theaterGlow?: boolean;
   defaultPlaybackRate?: number;
-  onToggleRelay: () => void;
+  allowAutoFallback?: boolean;
+  onToggleRelay: (videoUrl?: string) => void;
+  onRelaySessionBind?: (videoUrl: string) => void;
+  onRelaySessionEnd?: (videoUrl: string) => void;
   onOpenCast: (videoEl: HTMLVideoElement | null) => void;
   onVideoElementReady?: (videoEl: HTMLVideoElement | null) => void;
 }
@@ -62,7 +65,10 @@ export function VideoTheater({
   useRelay,
   theaterGlow = true,
   defaultPlaybackRate = 1,
+  allowAutoFallback = false,
   onToggleRelay,
+  onRelaySessionBind,
+  onRelaySessionEnd,
   onOpenCast,
   onVideoElementReady,
 }: VideoTheaterProps) {
@@ -204,6 +210,13 @@ export function VideoTheater({
   }, [nativeRelaySupported, useRelay, autoFallbackUsed, video.url, video.proxyUrl, video.format, video.mimeType]);
 
   useEffect(() => {
+    onRelaySessionBind?.(video.url);
+    return () => {
+      onRelaySessionEnd?.(video.url);
+    };
+  }, [video.url, onRelaySessionBind, onRelaySessionEnd]);
+
+  useEffect(() => {
     const el = videoRef.current;
     onVideoElementReady?.(el);
     return () => onVideoElementReady?.(null);
@@ -309,9 +322,8 @@ export function VideoTheater({
           return;
         }
 
-        // On regular web browsers, automatically fall back from Direct to Ad-Free Relay if CORS fails.
-        // Inside the Android APK, keep Direct mode active (no silent Render bandwidth burn); offer manual fallback.
-        if (!nativeRelaySupported && !useRelay && !autoFallbackUsed) {
+        // Only auto-fallback from Direct to Server Relay when explicitly permitted (e.g., authorized session).
+        if (allowAutoFallback && !nativeRelaySupported && !useRelay && !autoFallbackUsed) {
           setAutoFallbackUsed(true);
           return;
         }
@@ -367,7 +379,7 @@ export function VideoTheater({
         hlsRef.current = null;
       }
     };
-  }, [activeSourceUrl, video.format, video.mimeType, video.url, useRelay, autoFallbackUsed, nativeRelaySupported, nativeRelayFailed]);
+  }, [activeSourceUrl, video.format, video.mimeType, video.url, useRelay, autoFallbackUsed, allowAutoFallback, nativeRelaySupported, nativeRelayFailed]);
 
   const handleQualityChange = (nextLevel: number) => {
     setSelectedLevel(nextLevel);
@@ -392,7 +404,7 @@ export function VideoTheater({
       setLoadError(null);
       el.play().catch(() => {
         setIsPlaying(false);
-        if (!nativeRelaySupported && !useRelay && !autoFallbackUsed) {
+        if (allowAutoFallback && !nativeRelaySupported && !useRelay && !autoFallbackUsed) {
           setAutoFallbackUsed(true);
           return;
         }
@@ -547,7 +559,7 @@ export function VideoTheater({
   };
 
   const handleNativeError = () => {
-    if (!nativeRelaySupported && !useRelay && !autoFallbackUsed) {
+    if (allowAutoFallback && !nativeRelaySupported && !useRelay && !autoFallbackUsed) {
       setAutoFallbackUsed(true);
       return;
     }
@@ -555,7 +567,7 @@ export function VideoTheater({
     setLoadError(
       nativeRelaySupported && !useRelay
         ? 'Stream could not load directly on this device. Try re-fetching the link or switching to Server Relay.'
-        : 'Stream failed to load directly in the browser. Some hosts expire token URLs quickly—try re-fetching the link or casting.',
+        : 'Stream could not load in Direct mode. Some hosts require Server Relay (one-time code) or casting.',
     );
   };
 
@@ -849,13 +861,13 @@ export function VideoTheater({
               if (!useRelay && autoFallbackUsed) {
                 setAutoFallbackUsed(false);
               }
-              onToggleRelay();
+              onToggleRelay(video.url);
             }}
             className="rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] px-3 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--sv-text)] transition hover:border-[var(--sv-accent)]"
             title={
-              nativeRelaySupported
-                ? 'Switch between direct on-device playback (uses zero server bandwidth) and server relay fallback'
-                : 'Toggle between server media relay (bypasses CORS & trackers) and direct source'
+              useRelay || autoFallbackUsed
+                ? 'Switch back to Direct mode'
+                : 'Switch to Server Relay (owner or 1-time code required)'
             }
           >
             {useRelay || autoFallbackUsed ? 'Mode: Relay' : 'Mode: Direct'}
@@ -971,7 +983,7 @@ export function VideoTheater({
               {!useRelay && (
                 <button
                   type="button"
-                  onClick={onToggleRelay}
+                  onClick={() => onToggleRelay(video.url)}
                   className="rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-200 hover:border-slate-500"
                 >
                   Switch to Server Relay

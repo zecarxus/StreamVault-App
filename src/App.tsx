@@ -51,6 +51,7 @@ import {
   PWAInstallButton,
   PWAInstallGuideModal,
 } from './components/PWAInstallButton';
+import { RelayCodeModal } from './components/RelayCodeModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SupportModal } from './components/SupportModal';
 import { UserAvatar } from './components/UserAvatar';
@@ -98,6 +99,7 @@ import {
   scheduleNativeNotification,
 } from './utils/nativeBridge';
 import { checkForAppUpdate, type AppUpdateInfo } from './utils/appUpdate';
+import { isRelayOwnerProfile } from './utils/relayCodes';
 
 const HISTORY_STORAGE_KEY = 'streamvault_link_history_v1';
 const FAV_TEAMS_STORAGE_KEY = 'streamvault_favorite_teams_v1';
@@ -221,7 +223,7 @@ export function App() {
     return {
       streamUrl: watch,
       title: params.get('title') || 'Ad-Free Stream',
-      useRelay: params.get('relay') !== '0',
+      useRelay: params.get('relay') === '1',
       format: fmt || undefined,
       ref,
     };
@@ -262,6 +264,13 @@ export function App() {
     return shouldShowNetflixIntro();
   });
   const [pendingUpdate, setPendingUpdate] = useState<AppUpdateInfo | null>(null);
+  const [relayCodeModalOpen, setRelayCodeModalOpen] = useState(false);
+  const [relayPass, setRelayPass] = useState<{ active: boolean; boundUrl: string | null }>({
+    active: false,
+    boundUrl: null,
+  });
+  const pendingRelayVideoUrlRef = useRef<string | null>(null);
+  const relayReleaseTimerRef = useRef<number | null>(null);
 
   // Check GitHub Releases for app updates quietly after the opening intro finishes
   useEffect(() => {
@@ -909,6 +918,110 @@ export function App() {
     saveSettings(next);
   }, []);
 
+  const isRelayOwner = isRelayOwnerProfile(profile);
+  const effectiveUseRelay = isRelayOwner ? settings.useRelay : relayPass.active;
+
+  const consumeRelayPass = useCallback(
+    (notify = true) => {
+      if (relayReleaseTimerRef.current !== null) {
+        window.clearTimeout(relayReleaseTimerRef.current);
+        relayReleaseTimerRef.current = null;
+      }
+      setRelayPass((prev) => {
+        if (!prev.active) return prev;
+        if (notify) {
+          pushNotification({
+            id: `relay_ended_${Date.now()}`,
+            kind: 'system',
+            title: 'Back in Direct mode',
+            body: 'Your one-time Server Relay watch has ended.',
+            createdAtMs: Date.now(),
+          });
+        }
+        return { active: false, boundUrl: null };
+      });
+    },
+    [pushNotification],
+  );
+
+  const handleToggleRelay = useCallback(
+    (videoUrl?: string) => {
+      if (isRelayOwner) {
+        handleUpdateSettings({ ...settings, useRelay: !settings.useRelay });
+        return;
+      }
+      if (relayPass.active) {
+        consumeRelayPass(true);
+        return;
+      }
+      pendingRelayVideoUrlRef.current = videoUrl ?? null;
+      setRelayCodeModalOpen(true);
+    },
+    [isRelayOwner, settings, handleUpdateSettings, relayPass.active, consumeRelayPass],
+  );
+
+  const handleSettingsRelayToggle = useCallback(
+    (nextRelay: boolean) => {
+      if (isRelayOwner) {
+        handleUpdateSettings({ ...settings, useRelay: nextRelay });
+        return;
+      }
+      if (!nextRelay) {
+        consumeRelayPass(false);
+        return;
+      }
+      pendingRelayVideoUrlRef.current = null;
+      setSettingsOpen(false);
+      setRelayCodeModalOpen(true);
+    },
+    [isRelayOwner, settings, handleUpdateSettings, consumeRelayPass],
+  );
+
+  const handleRelaySessionBind = useCallback(
+    (videoUrl: string) => {
+      if (isRelayOwner) return;
+      if (relayReleaseTimerRef.current !== null) {
+        window.clearTimeout(relayReleaseTimerRef.current);
+        relayReleaseTimerRef.current = null;
+      }
+      setRelayPass((prev) => {
+        if (!prev.active) return prev;
+        if (!prev.boundUrl) {
+          return { active: true, boundUrl: videoUrl };
+        }
+        if (prev.boundUrl !== videoUrl) {
+          pushNotification({
+            id: `relay_switched_${Date.now()}`,
+            kind: 'system',
+            title: 'Back in Direct mode',
+            body: 'Your one-time Server Relay code applied to the previous watch only.',
+            createdAtMs: Date.now(),
+          });
+          return { active: false, boundUrl: null };
+        }
+        return prev;
+      });
+    },
+    [isRelayOwner, pushNotification],
+  );
+
+  const handleRelaySessionEnd = useCallback(
+    (videoUrl: string) => {
+      if (isRelayOwner) return;
+      if (relayReleaseTimerRef.current !== null) {
+        window.clearTimeout(relayReleaseTimerRef.current);
+      }
+      relayReleaseTimerRef.current = window.setTimeout(() => {
+        relayReleaseTimerRef.current = null;
+        setRelayPass((prev) => {
+          if (!prev.active || prev.boundUrl !== videoUrl) return prev;
+          return { active: false, boundUrl: null };
+        });
+      }, 700);
+    },
+    [isRelayOwner],
+  );
+
   const recordWatchedItem = useCallback(
     (
       payload: InspectResult,
@@ -1194,13 +1307,13 @@ export function App() {
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set('watch', streamUrl);
     nextUrl.searchParams.set('title', title);
-    nextUrl.searchParams.set('relay', settings.useRelay ? '1' : '0');
+    nextUrl.searchParams.set('relay', effectiveUseRelay ? '1' : '0');
     if (format) nextUrl.searchParams.set('fmt', format);
     else nextUrl.searchParams.delete('fmt');
     if (ref) nextUrl.searchParams.set('ref', ref);
     else nextUrl.searchParams.delete('ref');
     window.history.pushState({}, '', nextUrl.toString());
-    setWatchParams({ streamUrl, title, useRelay: settings.useRelay, format, ref });
+    setWatchParams({ streamUrl, title, useRelay: effectiveUseRelay, format, ref });
   };
 
   const exitWatchMode = () => {
@@ -1416,12 +1529,12 @@ export function App() {
         {/* SECTION 1 (MAIN): Horizon & Sodium Catalog Browser */}
         {section === 'browse' && (
           <BrowseSection
-            useRelay={settings.useRelay}
+            useRelay={effectiveUseRelay}
             theaterGlow={settings.theaterGlow}
             defaultPlaybackRate={settings.defaultPlaybackRate}
-            onToggleRelay={() =>
-              handleUpdateSettings({ ...settings, useRelay: !settings.useRelay })
-            }
+            onToggleRelay={handleToggleRelay}
+            onRelaySessionBind={handleRelaySessionBind}
+            onRelaySessionEnd={handleRelaySessionEnd}
             onOpenCast={openCastForVideo}
             onVideoElementReady={setVideoElement}
             onRecordHistory={recordWatchedItem}
@@ -1683,12 +1796,12 @@ export function App() {
                   </div>
                   <VideoTheater
                     video={liveVideo}
-                    useRelay={settings.useRelay}
+                    useRelay={effectiveUseRelay}
                     theaterGlow={settings.theaterGlow}
                     defaultPlaybackRate={settings.defaultPlaybackRate}
-                    onToggleRelay={() =>
-                      handleUpdateSettings({ ...settings, useRelay: !settings.useRelay })
-                    }
+                    onToggleRelay={handleToggleRelay}
+                    onRelaySessionBind={handleRelaySessionBind}
+                    onRelaySessionEnd={handleRelaySessionEnd}
                     onOpenCast={(el) => openCastForVideo(liveVideo, el)}
                     onVideoElementReady={setVideoElement}
                   />
@@ -1765,12 +1878,12 @@ export function App() {
                 {activeVideo && (
                   <VideoTheater
                     video={activeVideo}
-                    useRelay={settings.useRelay}
+                    useRelay={effectiveUseRelay}
                     theaterGlow={settings.theaterGlow}
                     defaultPlaybackRate={settings.defaultPlaybackRate}
-                    onToggleRelay={() =>
-                      handleUpdateSettings({ ...settings, useRelay: !settings.useRelay })
-                    }
+                    onToggleRelay={handleToggleRelay}
+                    onRelaySessionBind={handleRelaySessionBind}
+                    onRelaySessionEnd={handleRelaySessionEnd}
                     onOpenCast={(el) => openCastForVideo(activeVideo, el)}
                     onVideoElementReady={setVideoElement}
                   />
@@ -1933,6 +2046,34 @@ export function App() {
         onUpdateAvatar={(nextAvatar) =>
           setProfile((prev) => (prev ? { ...prev, avatarData: nextAvatar } : prev))
         }
+        isOwner={isRelayOwner}
+        ownerUid={firebaseUser?.uid || null}
+        effectiveUseRelay={effectiveUseRelay}
+        relayPassArmed={!isRelayOwner && relayPass.active && !relayPass.boundUrl}
+        onRequestRelayToggle={handleSettingsRelayToggle}
+      />
+
+      {/* One-Time Relay Access Code Modal */}
+      <RelayCodeModal
+        isOpen={relayCodeModalOpen}
+        onClose={() => setRelayCodeModalOpen(false)}
+        userUid={firebaseUser?.uid || null}
+        onRequireSignIn={() => setAuthModalOpen(true)}
+        onRedeemed={(redeemedCode) => {
+          const boundUrl = pendingRelayVideoUrlRef.current;
+          pendingRelayVideoUrlRef.current = null;
+          setRelayPass({ active: true, boundUrl });
+          setRelayCodeModalOpen(false);
+          pushNotification({
+            id: `relay_ok_${redeemedCode}`,
+            kind: 'system',
+            title: 'Server Relay unlocked (1 watch)',
+            body: boundUrl
+              ? 'Playing this stream via Server Relay. Returns to Direct mode afterward.'
+              : 'Your next video will play via Server Relay, then return to Direct mode.',
+            createdAtMs: Date.now(),
+          });
+        }}
       />
 
       {/* Support QR Modal */}
@@ -1947,7 +2088,7 @@ export function App() {
           isOpen={castModalOpen}
           onClose={() => setCastModalOpen(false)}
           video={castTargetVideo}
-          useRelay={settings.useRelay}
+          useRelay={effectiveUseRelay}
           videoElement={videoElement}
           onOpenWatchMode={openWatchMode}
         />
