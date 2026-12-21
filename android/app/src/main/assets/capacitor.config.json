@@ -6,10 +6,10 @@
 		"allowMixedContent": true
 	},
 	"server": {
-		"url": "https://stream-vault.onrender.com",
+		"url": "https://stream-vault-app-six.vercel.app",
 		"cleartext": false,
 		"allowNavigation": [
-			"stream-vault.onrender.com"
+			"stream-vault-app-six.vercel.app"
 		]
 	}
 }
