@@ -1065,11 +1065,11 @@ export function VideoTheater({
           }}
           onDurationChange={(e) => setDuration(e.currentTarget.duration || 0)}
           onError={handleNativeError}
-          className="h-full w-full cursor-pointer object-contain"
+          className="h-full w-full cursor-pointer touch-manipulation object-contain"
         />
 
         {seekFeedback && (
-          <div className={`pointer-events-none absolute inset-y-0 flex w-1/3 items-center justify-center bg-gradient-to-r from-black/35 to-transparent text-white transition-opacity ${seekFeedback === 'backward' ? 'left-0' : 'right-0 rotate-180'}`}>
+          <div className={`pointer-events-none absolute inset-y-0 flex w-1/3 items-center justify-center text-white transition-opacity ${seekFeedback === 'backward' ? 'left-0 bg-gradient-to-r from-black/45 to-transparent' : 'right-0 bg-gradient-to-l from-black/45 to-transparent'}`}>
             <div className="flex flex-col items-center gap-1 drop-shadow-lg">
               {seekFeedback === 'backward' ? <RotateCcw className="h-8 w-8" /> : <RotateCw className="h-8 w-8" />}
               <span className="text-sm font-semibold">10 seconds</span>
