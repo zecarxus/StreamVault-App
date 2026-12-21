@@ -1703,7 +1703,13 @@ export function createApiApp(): express.Express {
   app.use(express.json({ limit: '64kb' }));
 
   // Allow cross-origin requests strictly on lightweight JSON APIs for hybrid mobile builds
-  const jsonApiRoutes = new Set(['/api/health', '/api/catalog', '/api/inspect', '/api/rust-live']);
+  const jsonApiRoutes = new Set([
+    '/api/health',
+    '/api/catalog',
+    '/api/inspect',
+    '/api/rust-live',
+    '/api/app-update',
+  ]);
   app.use((req, res, next) => {
     if (jsonApiRoutes.has(req.path)) {
       res.setHeader('Access-Control-Allow-Origin', '*');
@@ -1719,6 +1725,73 @@ export function createApiApp(): express.Express {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  const GITHUB_UPDATE_REPO = (process.env.GITHUB_REPO || 'zecarxus/StreamVault-App').trim();
+  const UPDATE_CACHE_TTL_MS = 10 * 60 * 1000;
+  let appUpdateCache: { expiresAt: number; payload: Record<string, unknown> } | null = null;
+
+  app.get('/api/app-update', async (_req, res) => {
+    const now = Date.now();
+    if (appUpdateCache && appUpdateCache.expiresAt > now) {
+      res.json(appUpdateCache.payload);
+      return;
+    }
+
+    try {
+      const safeRepo = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(GITHUB_UPDATE_REPO)
+        ? GITHUB_UPDATE_REPO
+        : 'zecarxus/StreamVault-App';
+      const { response } = await fetchPublicWithSafeRedirects(
+        `https://api.github.com/repos/${safeRepo}/releases/latest`,
+        {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'StreamVault-UpdateChecker',
+        },
+      );
+      if (!response.ok) {
+        const empty = { available: false };
+        appUpdateCache = { expiresAt: now + 2 * 60 * 1000, payload: empty };
+        res.json(empty);
+        return;
+      }
+      const raw = await readTextUpTo(response, 512 * 1024);
+      const data = JSON.parse(raw) as {
+        tag_name?: string;
+        name?: string;
+        body?: string;
+        html_url?: string;
+        published_at?: string;
+        draft?: boolean;
+        prerelease?: boolean;
+        assets?: Array<{ name?: string; browser_download_url?: string; size?: number }>;
+      };
+      if (!data.tag_name || data.draft) {
+        const empty = { available: false };
+        appUpdateCache = { expiresAt: now + 2 * 60 * 1000, payload: empty };
+        res.json(empty);
+        return;
+      }
+      const apkAsset = (data.assets || []).find((a) =>
+        (a.name || '').toLowerCase().endsWith('.apk'),
+      );
+      const payload = {
+        available: true,
+        tagName: data.tag_name,
+        version: data.tag_name.replace(/^v/i, '').split('-')[0],
+        title: data.name || `StreamVault ${data.tag_name}`,
+        releaseNotes: typeof data.body === 'string' ? data.body.slice(0, 4000) : '',
+        downloadUrl: apkAsset?.browser_download_url || data.html_url || '',
+        releasePageUrl: data.html_url || '',
+        assetName: apkAsset?.name,
+        assetSizeBytes: typeof apkAsset?.size === 'number' ? apkAsset.size : undefined,
+        publishedAt: data.published_at,
+      };
+      appUpdateCache = { expiresAt: now + UPDATE_CACHE_TTL_MS, payload };
+      res.json(payload);
+    } catch {
+      res.json({ available: false });
+    }
   });
 
   const parseCardElement = (

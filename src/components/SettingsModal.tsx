@@ -1,7 +1,8 @@
-import { Check, Download, Heart, RotateCcw, ShieldCheck, Smartphone, X } from 'lucide-react';
-import { useEffect } from 'react';
+import { Check, Download, Heart, RefreshCw, RotateCcw, ShieldCheck, Smartphone, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { UserProfile } from '../types';
+import { getCurrentAppVersion } from '../utils/appUpdate';
 import {
   APP_THEMES,
   BANNER_ARTWORKS,
@@ -17,6 +18,7 @@ interface SettingsModalProps {
   onUpdateSettings: (next: AppSettings) => void;
   onOpenInstallGuide: () => void;
   onOpenSupport?: () => void;
+  onCheckForUpdates?: () => Promise<'found' | 'up-to-date' | 'unavailable'>;
   profile?: UserProfile | null;
   onUpdateAvatar?: (nextAvatar: string | undefined) => void;
 }
@@ -70,10 +72,26 @@ export function SettingsModal({
   onUpdateSettings,
   onOpenInstallGuide,
   onOpenSupport,
+  onCheckForUpdates,
   profile,
   onUpdateAvatar,
 }: SettingsModalProps) {
   const { isInstallable, isInstalled, install } = usePWAInstall();
+  const [appVersion, setAppVersion] = useState<string>('1.0.0');
+  const [updateCheckState, setUpdateCheckState] = useState<
+    'idle' | 'checking' | 'up-to-date' | 'unavailable'
+  >('idle');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    void getCurrentAppVersion().then((v) => {
+      if (active) setAppVersion(v);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -330,6 +348,53 @@ export function SettingsModal({
                 >
                   <Heart className="h-3.5 w-3.5 text-rose-400" />
                   <span>Support StreamVault (QR)</span>
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              <ToggleRow
+                label="Show updates"
+                description="Automatically notify when a newer StreamVault release is available on GitHub."
+                checked={settings.showUpdates}
+                onChange={(showUpdates) => onUpdateSettings({ ...settings, showUpdates })}
+              />
+
+              {onCheckForUpdates && (
+                <button
+                  type="button"
+                  disabled={updateCheckState === 'checking'}
+                  onClick={async () => {
+                    setUpdateCheckState('checking');
+                    const result = await onCheckForUpdates();
+                    if (result === 'found') {
+                      setUpdateCheckState('idle');
+                      onClose();
+                    } else {
+                      setUpdateCheckState(result);
+                    }
+                  }}
+                  className="inline-flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] px-3 py-2.5 text-xs font-medium text-[var(--sv-text)] transition hover:border-[var(--sv-accent)] disabled:opacity-60"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 text-[var(--sv-accent)] ${
+                        updateCheckState === 'checking' ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span>
+                      {updateCheckState === 'checking'
+                        ? 'Checking GitHub...'
+                        : updateCheckState === 'up-to-date'
+                          ? 'You are on the latest version'
+                          : updateCheckState === 'unavailable'
+                            ? 'No release published yet'
+                            : 'Check for updates'}
+                    </span>
+                  </span>
+                  <span className="font-mono text-[11px] text-[var(--sv-muted)] tabular-nums">
+                    v{appVersion}
+                  </span>
                 </button>
               )}
             </div>

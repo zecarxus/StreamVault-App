@@ -8,6 +8,12 @@ export interface NativeRelayStatus {
   baseUrl: string;
 }
 
+export interface NativeAppInfo {
+  versionName: string;
+  versionCode: number;
+  packageName: string;
+}
+
 export interface NativeNotificationPayload {
   kind?: 'message' | 'match-live' | 'match-soon';
   friendshipId?: string;
@@ -45,6 +51,8 @@ interface StreamVaultNativePluginInterface {
     payload?: NativeNotificationPayload;
   }): Promise<{ scheduled: boolean; id: number }>;
   cancelNotification(options: { id: number }): Promise<{ cancelled: boolean }>;
+  getAppInfo(): Promise<NativeAppInfo>;
+  openExternalUrl(options: { url: string }): Promise<{ opened: boolean }>;
   addListener(
     eventName: 'notificationTap',
     listenerFunc: (event: { payload?: NativeNotificationPayload; rawPayload?: string }) => void,
@@ -232,5 +240,24 @@ export async function addNativeNotificationTapListener(
     };
   } catch {
     return null;
+  }
+}
+
+export async function getNativeAppInfo(): Promise<NativeAppInfo | null> {
+  if (!hasNativeStreamRelay()) return null;
+  try {
+    return await StreamVaultNative.getAppInfo();
+  } catch {
+    return null;
+  }
+}
+
+export async function openExternalUrlNative(url: string): Promise<boolean> {
+  if (!hasNativeStreamRelay()) return false;
+  try {
+    const res = await StreamVaultNative.openExternalUrl({ url });
+    return Boolean(res?.opened);
+  } catch {
+    return false;
   }
 }

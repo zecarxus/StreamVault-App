@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppUpdateModal } from './components/AppUpdateModal';
 import { AuthModal } from './components/AuthModal';
 import { BrandLogo } from './components/BrandLogo';
 import { BrowseSection } from './components/BrowseSection';
@@ -35,6 +36,7 @@ import { CastModal } from './components/CastModal';
 import { FriendsSection } from './components/FriendsSection';
 import { HistorySection } from './components/HistorySection';
 import { MediaGallery } from './components/MediaGallery';
+import { NetflixIntro, shouldShowNetflixIntro } from './components/NetflixIntro';
 import {
   NotificationBell,
   NotificationToasts,
@@ -95,6 +97,7 @@ import {
   hasNativeStreamRelay,
   scheduleNativeNotification,
 } from './utils/nativeBridge';
+import { checkForAppUpdate, type AppUpdateInfo } from './utils/appUpdate';
 
 const HISTORY_STORAGE_KEY = 'streamvault_link_history_v1';
 const FAV_TEAMS_STORAGE_KEY = 'streamvault_favorite_teams_v1';
@@ -253,6 +256,41 @@ export function App() {
   const [castModalOpen, setCastModalOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [asyncBoundaryError, setAsyncBoundaryError] = useState<Error | null>(null);
+  const [showIntro, setShowIntro] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    if (new URLSearchParams(window.location.search).get('watch')) return false;
+    return shouldShowNetflixIntro();
+  });
+  const [pendingUpdate, setPendingUpdate] = useState<AppUpdateInfo | null>(null);
+
+  // Check GitHub Releases for app updates quietly after the opening intro finishes
+  useEffect(() => {
+    if (watchParams || showIntro || !settings.showUpdates) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void checkForAppUpdate().then((info) => {
+        if (active && info?.hasUpdate) {
+          setPendingUpdate(info);
+        }
+      });
+    }, 900);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [watchParams, showIntro, settings.showUpdates]);
+
+  const handleManualUpdateCheck = useCallback(async (): Promise<
+    'found' | 'up-to-date' | 'unavailable'
+  > => {
+    const info = await checkForAppUpdate();
+    if (!info) return 'unavailable';
+    if (info.hasUpdate) {
+      setPendingUpdate(info);
+      return 'found';
+    }
+    return 'up-to-date';
+  }, []);
   const [liveLinkInput, setLiveLinkInput] = useState('');
   const [liveResult, setLiveResult] = useState<InspectResult | null>(null);
   const [liveVideo, setLiveVideo] = useState<ExtractedVideo | null>(null);
@@ -1890,6 +1928,7 @@ export function App() {
         onUpdateSettings={handleUpdateSettings}
         onOpenInstallGuide={() => setInstallGuideOpen(true)}
         onOpenSupport={() => setSupportOpen(true)}
+        onCheckForUpdates={handleManualUpdateCheck}
         profile={profile}
         onUpdateAvatar={(nextAvatar) =>
           setProfile((prev) => (prev ? { ...prev, avatarData: nextAvatar } : prev))
@@ -1929,6 +1968,15 @@ export function App() {
 
       {/* Offline Status Banner */}
       <OfflineIndicator />
+
+      {/* GitHub Update Available Modal */}
+      <AppUpdateModal
+        update={showIntro ? null : pendingUpdate}
+        onClose={() => setPendingUpdate(null)}
+      />
+
+      {/* Netflix-style Cinematic Opening Intro */}
+      {showIntro && <NetflixIntro onComplete={() => setShowIntro(false)} />}
     </div>
   );
 }

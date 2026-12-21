@@ -5,6 +5,9 @@ import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 
 import androidx.core.app.NotificationManagerCompat;
@@ -259,5 +262,51 @@ public class StreamVaultNativePlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("cancelled", true);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getAppInfo(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            PackageManager pm = ctx.getPackageManager();
+            PackageInfo info = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    ? pm.getPackageInfo(ctx.getPackageName(), PackageManager.PackageInfoFlags.of(0))
+                    : pm.getPackageInfo(ctx.getPackageName(), 0);
+            long versionCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? info.getLongVersionCode()
+                    : info.versionCode;
+            JSObject ret = new JSObject();
+            ret.put("versionName", info.versionName != null ? info.versionName : "1.0.0");
+            ret.put("versionCode", versionCode);
+            ret.put("packageName", ctx.getPackageName());
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Unable to read app info.");
+        }
+    }
+
+    @PluginMethod
+    public void openExternalUrl(PluginCall call) {
+        String rawUrl = call.getString("url", "");
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            call.reject("Missing url parameter.");
+            return;
+        }
+        try {
+            Uri uri = Uri.parse(rawUrl.trim());
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
+            if (!"https".equals(scheme) && !"http".equals(scheme)) {
+                call.reject("Only http/https URLs are supported.");
+                return;
+            }
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            JSObject ret = new JSObject();
+            ret.put("opened", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Unable to open external link.");
+        }
     }
 }

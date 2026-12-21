@@ -1,5 +1,5 @@
 {
   "name": "StreamVault",
-  "description": "A link-based media finder, video player and TV casting app.",
+  "description": "StreamVault (Vercel web + API backend with hybrid Android APK build).",
   "requestFramePermissions": ["microphone"]
 }

@@ -31,6 +31,7 @@ export interface AppSettings {
   showDisclaimer: boolean;
   theaterGlow: boolean;
   defaultPlaybackRate: number;
+  showUpdates: boolean;
 }
 
 export const APP_THEMES: AppTheme[] = [
@@ -171,6 +172,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showDisclaimer: true,
   theaterGlow: true,
   defaultPlaybackRate: 1,
+  showUpdates: true,
 };
 
 const SETTINGS_STORAGE_KEY = 'streamvault_settings_v3';
@@ -239,6 +241,10 @@ export function loadSavedSettings(): AppSettings {
       defaultPlaybackRate: [0.75, 1, 1.25, 1.5, 2].includes(Number(parsed.defaultPlaybackRate))
         ? Number(parsed.defaultPlaybackRate)
         : baseDefaults.defaultPlaybackRate,
+      showUpdates:
+        typeof parsed.showUpdates === 'boolean'
+          ? parsed.showUpdates
+          : baseDefaults.showUpdates,
     };
     if (parsed.useRelay !== useRelay) {
       saveSettings(result);
