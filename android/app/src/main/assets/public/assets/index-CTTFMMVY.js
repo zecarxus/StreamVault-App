@@ -49700,6 +49700,33 @@ var Camera = createLucideIcon("camera", [["path", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Cast = createLucideIcon("cast", [
+	["path", {
+		d: "M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6",
+		key: "3zrzxg"
+	}],
+	["path", {
+		d: "M2 12a9 9 0 0 1 8 8",
+		key: "g6cvee"
+	}],
+	["path", {
+		d: "M2 16a5 5 0 0 1 4 4",
+		key: "1y1dii"
+	}],
+	["line", {
+		x1: "2",
+		x2: "2.01",
+		y1: "20",
+		y2: "20",
+		key: "xu2jvo"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var CheckCheck = createLucideIcon("check-check", [["path", {
 	d: "M18 6 7 17l-5-5",
 	key: "116fxf"
@@ -50666,6 +50693,46 @@ var Settings$1 = createLucideIcon("settings", [["path", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Share2 = createLucideIcon("share-2", [
+	["circle", {
+		cx: "18",
+		cy: "5",
+		r: "3",
+		key: "gq8acd"
+	}],
+	["circle", {
+		cx: "6",
+		cy: "12",
+		r: "3",
+		key: "w7nqdw"
+	}],
+	["circle", {
+		cx: "18",
+		cy: "19",
+		r: "3",
+		key: "1xt0gg"
+	}],
+	["line", {
+		x1: "8.59",
+		x2: "15.42",
+		y1: "13.51",
+		y2: "17.49",
+		key: "47mynk"
+	}],
+	["line", {
+		x1: "15.41",
+		x2: "8.59",
+		y1: "6.51",
+		y2: "10.49",
+		key: "1n3mei"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var ShieldCheck = createLucideIcon("shield-check", [["path", {
 	d: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
 	key: "oel41y"
@@ -50771,6 +50838,20 @@ var Sparkles = createLucideIcon("sparkles", [
 		key: "6kqj1y"
 	}]
 ]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Square = createLucideIcon("square", [["rect", {
+	width: "18",
+	height: "18",
+	x: "3",
+	y: "3",
+	rx: "2",
+	key: "afitv7"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -61284,6 +61365,114 @@ async function setNativeImmersiveFullscreen(enabled) {
 		return Boolean(res?.enabled === enabled);
 	} catch {
 		return false;
+	}
+}
+async function startNativeLanTvShare(options) {
+	if (!hasNativeStreamRelay()) return {
+		ok: false,
+		error: "Wi-Fi TV Share is available inside the StreamVault Android app."
+	};
+	try {
+		return {
+			ok: true,
+			status: await StreamVaultNative.startLanTvShare(options)
+		};
+	} catch (err) {
+		return {
+			ok: false,
+			error: err instanceof Error ? err.message : "Unable to start Wi-Fi TV Share."
+		};
+	}
+}
+async function stopNativeLanTvShare() {
+	if (!hasNativeStreamRelay()) return;
+	try {
+		await StreamVaultNative.stopLanTvShare();
+	} catch {}
+}
+async function getNativeLanTvShareStatus() {
+	if (!hasNativeStreamRelay()) return null;
+	try {
+		return await StreamVaultNative.getLanTvShareStatus();
+	} catch {
+		return null;
+	}
+}
+async function openNativeScreenCastSettings() {
+	if (!hasNativeStreamRelay()) return false;
+	try {
+		const res = await StreamVaultNative.openScreenCastSettings();
+		return Boolean(res?.opened);
+	} catch {
+		return false;
+	}
+}
+async function openNativeStreamInExternalApp(options) {
+	if (!hasNativeStreamRelay()) return {
+		ok: false,
+		error: "External Cast apps are only launched from the Android APK."
+	};
+	try {
+		const res = await StreamVaultNative.openStreamInExternalApp(options);
+		return { ok: Boolean(res?.opened) };
+	} catch (err) {
+		return {
+			ok: false,
+			error: err instanceof Error ? err.message : "No compatible TV Cast / video app found."
+		};
+	}
+}
+async function discoverNativeTvDevices(timeoutMs = 3200) {
+	if (!hasNativeStreamRelay()) return {
+		ok: false,
+		error: "Wi-Fi TV scanning is available in the StreamVault Android app."
+	};
+	try {
+		const res = await StreamVaultNative.discoverTvDevices({ timeoutMs });
+		return {
+			ok: true,
+			devices: Array.isArray(res?.devices) ? res.devices : []
+		};
+	} catch (err) {
+		return {
+			ok: false,
+			error: err instanceof Error ? err.message : "Unable to scan Wi-Fi for TVs."
+		};
+	}
+}
+async function castToNativeTvDevice(options) {
+	if (!hasNativeStreamRelay()) return {
+		ok: false,
+		error: "Direct Wi-Fi TV casting is available in the StreamVault Android app."
+	};
+	try {
+		return {
+			ok: true,
+			message: (await StreamVaultNative.castToTvDevice(options))?.message || "Playing on TV over Wi-Fi."
+		};
+	} catch (err) {
+		return {
+			ok: false,
+			error: err instanceof Error ? err.message : "Failed to cast to TV."
+		};
+	}
+}
+async function controlNativeTvDevice(controlUrl, action) {
+	if (!hasNativeStreamRelay()) return {
+		ok: false,
+		error: "Unavailable outside Android app."
+	};
+	try {
+		const res = await StreamVaultNative.controlTvDevice({
+			controlUrl,
+			action
+		});
+		return { ok: Boolean(res?.ok) };
+	} catch (err) {
+		return {
+			ok: false,
+			error: err instanceof Error ? err.message : "TV rejected command."
+		};
 	}
 }
 // src/utils/appUpdate.ts
@@ -98081,7 +98270,13 @@ async function triggerBrowserRemotePlayback(videoEl) {
 		};
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : String(err);
-		if (msg.toLowerCase().includes("notfound") || msg.toLowerCase().includes("notavailable")) return {
+		const lowerMsg = msg.toLowerCase();
+		if (lowerMsg.includes("dismissed") || lowerMsg.includes("cancel") || lowerMsg.includes("abort")) return {
+			ok: false,
+			cancelled: true,
+			message: "Cast picker closed. If no TV showed up, turn on screen mirroring (Smart View / AirPlay) or open the QR TV Receiver link on your TV."
+		};
+		if (lowerMsg.includes("notfound") || lowerMsg.includes("notavailable")) return {
 			ok: false,
 			message: "No wireless TVs were auto-discovered by this browser. Scan the QR code below on your TV or phone to play instantly."
 		};
@@ -101330,13 +101525,20 @@ function BrowseSection({ useRelay, theaterGlow, defaultPlaybackRate, onToggleRel
 }
 // src/components/CastModal.tsx
 function CastModal({ isOpen, onClose, video, useRelay, videoElement, onOpenWatchMode }) {
+	const nativeAndroid = (0, import_react.useMemo)(() => hasNativeStreamRelay(), []);
 	const [castAvailable, setCastAvailable] = (0, import_react.useState)(false);
 	const [statusMessage, setStatusMessage] = (0, import_react.useState)(null);
-	const [statusError, setStatusError] = (0, import_react.useState)(false);
+	const [statusTone, setStatusTone] = (0, import_react.useState)("success");
 	const [busyAction, setBusyAction] = (0, import_react.useState)(null);
 	const [qrDataUrl, setQrDataUrl] = (0, import_react.useState)("");
 	const [copiedKey, setCopiedKey] = (0, import_react.useState)(null);
+	const [lanShare, setLanShare] = (0, import_react.useState)(null);
+	const [tvDevices, setTvDevices] = (0, import_react.useState)([]);
+	const [tvScanning, setTvScanning] = (0, import_react.useState)(false);
+	const [tvScannedOnce, setTvScannedOnce] = (0, import_react.useState)(false);
+	const [activeTvDevice, setActiveTvDevice] = (0, import_react.useState)(null);
 	const streamRef = (0, import_react.useMemo)(() => extractProxyRefParam(video.proxyUrl), [video.proxyUrl]);
+	const isHlsVideo = video.format === "hls" || video.url.toLowerCase().includes(".m3u8") || (video.mimeType || "").toLowerCase().includes("mpegurl");
 	const receiverUrl = (0, import_react.useMemo)(() => buildWatchReceiverUrl({
 		streamUrl: video.url,
 		title: video.title,
@@ -101350,23 +101552,37 @@ function CastModal({ isOpen, onClose, video, useRelay, videoElement, onOpenWatch
 		video.format,
 		streamRef
 	]);
+	const activeQrTarget = lanShare?.active && lanShare.watchUrl ? lanShare.watchUrl : receiverUrl;
 	const absoluteRelayUrl = (0, import_react.useMemo)(() => {
 		if (typeof window === "undefined") return video.url;
 		return `${window.location.origin}${video.proxyUrl}`;
 	}, [video.proxyUrl, video.url]);
+	const runTvScan = (0, import_react.useCallback)(async () => {
+		if (!nativeAndroid) return;
+		setTvScanning(true);
+		const res = await discoverNativeTvDevices(3200);
+		setTvScanning(false);
+		setTvScannedOnce(true);
+		if (res.ok) setTvDevices(res.devices);
+		else {
+			setStatusMessage(res.error);
+			setStatusTone("error");
+		}
+	}, [nativeAndroid]);
 	(0, import_react.useEffect)(() => {
 		if (!isOpen) return;
 		let active = true;
 		setStatusMessage(null);
-		setStatusError(false);
+		setStatusTone("success");
 		ensureGoogleCastReady().then((ok) => {
 			if (active) setCastAvailable(ok);
 		});
-		generateQrCodeDataUrl(receiverUrl).then((dataUrl) => {
-			if (active) setQrDataUrl(dataUrl);
-		}).catch(() => {
-			if (active) setQrDataUrl("");
-		});
+		if (nativeAndroid) {
+			getNativeLanTvShareStatus().then((status) => {
+				if (active) setLanShare(status?.active && status.watchUrl && status.title === video.title ? status : null);
+			});
+			runTvScan();
+		}
 		const onKeyDown = (e) => {
 			if (e.key === "Escape") onClose();
 		};
@@ -101377,9 +101593,23 @@ function CastModal({ isOpen, onClose, video, useRelay, videoElement, onOpenWatch
 		};
 	}, [
 		isOpen,
-		receiverUrl,
-		onClose
+		nativeAndroid,
+		video.title,
+		onClose,
+		runTvScan
 	]);
+	(0, import_react.useEffect)(() => {
+		if (!isOpen) return;
+		let active = true;
+		generateQrCodeDataUrl(activeQrTarget).then((dataUrl) => {
+			if (active) setQrDataUrl(dataUrl);
+		}).catch(() => {
+			if (active) setQrDataUrl("");
+		});
+		return () => {
+			active = false;
+		};
+	}, [isOpen, activeQrTarget]);
 	if (!isOpen) return null;
 	const handleCopy = async (text, which) => {
 		try {
@@ -101388,13 +101618,143 @@ function CastModal({ isOpen, onClose, video, useRelay, videoElement, onOpenWatch
 			window.setTimeout(() => setCopiedKey(null), 1800);
 		} catch {
 			setStatusMessage("Clipboard access was denied by the browser.");
-			setStatusError(true);
+			setStatusTone("error");
+		}
+	};
+	const handleToggleLanShare = async () => {
+		setBusyAction("lan");
+		setStatusMessage(null);
+		setStatusTone("success");
+		if (lanShare?.active) {
+			await stopNativeLanTvShare();
+			setLanShare(null);
+			setBusyAction(null);
+			setStatusMessage("Wi-Fi TV Share stopped.");
+			setStatusTone("info");
+			return;
+		}
+		const res = await startNativeLanTvShare({
+			url: video.url,
+			ref: streamRef,
+			title: video.title,
+			isHls: isHlsVideo
+		});
+		setBusyAction(null);
+		if (res.ok) {
+			setLanShare(res.status);
+			setStatusMessage("Wi-Fi TV Share is live on your local Wi-Fi. Zero website bandwidth is used while your TV streams straight from your phone.");
+			setStatusTone("success");
+		} else {
+			setStatusMessage(res.error);
+			setStatusTone("error");
+		}
+	};
+	const handleOpenMirrorSettings = async () => {
+		setBusyAction("mirror");
+		setStatusMessage(null);
+		setStatusTone("info");
+		const opened = await openNativeScreenCastSettings();
+		setBusyAction(null);
+		if (!opened) {
+			setStatusMessage("Could not open mirroring settings automatically. Pull down your phone Quick Settings and tap Cast / Smart View.");
+			setStatusTone("error");
+		}
+	};
+	const handleOpenInCastApp = async (mode) => {
+		setBusyAction("external");
+		setStatusMessage(null);
+		setStatusTone("info");
+		let targetStream = lanShare?.active && lanShare.streamUrl ? lanShare.streamUrl : "";
+		if (!targetStream) {
+			const started = await startNativeLanTvShare({
+				url: video.url,
+				ref: streamRef,
+				title: video.title,
+				isHls: isHlsVideo
+			});
+			if (!started.ok) {
+				setBusyAction(null);
+				setStatusMessage(started.error);
+				setStatusTone("error");
+				return;
+			}
+			setLanShare(started.status);
+			targetStream = mode === "share" ? started.status.watchUrl : started.status.streamUrl;
+		} else if (mode === "share" && lanShare) targetStream = lanShare.watchUrl;
+		const res = await openNativeStreamInExternalApp({
+			url: targetStream,
+			title: video.title,
+			mode,
+			mimeType: isHlsVideo ? "application/x-mpegurl" : "video/*"
+		});
+		setBusyAction(null);
+		if (!res.ok) {
+			setStatusMessage(res.error || "No compatible TV Cast or video player app found.");
+			setStatusTone("error");
+		}
+	};
+	const handleCastToDiscoveredTv = async (device) => {
+		if (!device.canDirectCast || !device.controlUrl) {
+			setStatusMessage(`${device.name} does not expose DLNA direct push. Use Wi-Fi TV Share (QR/link) or Open in Cast / VLC App below.`);
+			setStatusTone("info");
+			return;
+		}
+		setBusyAction("tv-cast");
+		setStatusMessage(`Connecting to ${device.name}…`);
+		setStatusTone("info");
+		let streamUrl = lanShare?.active && lanShare.streamUrl && lanShare.title === video.title ? lanShare.streamUrl : "";
+		if (!streamUrl) {
+			const started = await startNativeLanTvShare({
+				url: video.url,
+				ref: streamRef,
+				title: video.title,
+				isHls: isHlsVideo
+			});
+			if (!started.ok) {
+				setBusyAction(null);
+				setStatusMessage(started.error);
+				setStatusTone("error");
+				return;
+			}
+			setLanShare(started.status);
+			streamUrl = started.status.streamUrl;
+		}
+		const castRes = await castToNativeTvDevice({
+			controlUrl: device.controlUrl,
+			streamUrl,
+			title: video.title,
+			mimeType: isHlsVideo ? "application/x-mpegurl" : video.mimeType || "video/mp4"
+		});
+		setBusyAction(null);
+		if (castRes.ok) {
+			setActiveTvDevice(device);
+			setStatusMessage(`Playing on ${device.name} over Wi-Fi (0 site bandwidth used).`);
+			setStatusTone("success");
+		} else {
+			setStatusMessage(castRes.error);
+			setStatusTone("error");
+		}
+	};
+	const handleTvTransport = async (action) => {
+		if (!activeTvDevice?.controlUrl) return;
+		setBusyAction("tv-cmd");
+		const res = await controlNativeTvDevice(activeTvDevice.controlUrl, action);
+		setBusyAction(null);
+		if (!res.ok) {
+			setStatusMessage(res.error || "TV did not respond to command.");
+			setStatusTone("error");
+			return;
+		}
+		if (action === "stop") {
+			setActiveTvDevice(null);
+			setStatusMessage("Stopped TV playback.");
+			setStatusTone("info");
 		}
 	};
 	const handleChromecast = async () => {
 		setBusyAction("chromecast");
 		setStatusMessage(null);
-		setStatusError(false);
+		setStatusTone("info");
 		const host = window.location.hostname;
 		const isPrivateOrigin = host === "localhost" || host === "127.0.0.1" || host.startsWith("ais-dev-");
 		const targetUrl = isPrivateOrigin ? video.url : useRelay ? absoluteRelayUrl : video.url;
@@ -101408,20 +101768,24 @@ function CastModal({ isOpen, onClose, video, useRelay, videoElement, onOpenWatch
 		setBusyAction(null);
 		if (!result.ok && isPrivateOrigin && useRelay) {
 			setStatusMessage(`${result.message} Note: Chromecast hardware on Wi-Fi cannot reach localhost or auth-gated preview URLs directly—deploy from GitHub or use your Shared App URL / AirPlay / QR TV Receiver.`);
-			setStatusError(true);
+			setStatusTone("error");
 			return;
 		}
 		setStatusMessage(result.message);
-		setStatusError(!result.ok);
+		setStatusTone(result.ok ? "success" : result.cancelled ? "info" : "error");
 	};
 	const handleRemotePlayback = async () => {
+		if (nativeAndroid) {
+			await handleOpenMirrorSettings();
+			return;
+		}
 		setBusyAction("remote");
 		setStatusMessage(null);
-		setStatusError(false);
+		setStatusTone("info");
 		const result = await triggerBrowserRemotePlayback(videoElement);
 		setBusyAction(null);
 		setStatusMessage(result.message);
-		setStatusError(!result.ok);
+		setStatusTone(result.ok ? "success" : result.cancelled ? "info" : "error");
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4",
@@ -101460,15 +101824,167 @@ function CastModal({ isOpen, onClose, video, useRelay, videoElement, onOpenWatch
 					})]
 				}),
 				statusMessage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: `mt-4 rounded-lg border px-4 py-3 text-sm ${statusError ? "border-red-500/40 bg-red-500/10 text-red-500" : "border-emerald-500/40 bg-emerald-500/10 text-emerald-500"}`,
+					className: `mt-4 rounded-lg border px-4 py-3 text-sm ${statusTone === "error" ? "border-red-500/40 bg-red-500/10 text-red-400" : statusTone === "info" ? "border-amber-500/40 bg-amber-500/10 text-amber-300" : "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"}`,
 					children: statusMessage
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "mt-5 grid gap-5 md:grid-cols-5",
+					className: "mt-5 grid max-h-[75vh] gap-5 overflow-y-auto pr-1 md:grid-cols-5",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "space-y-3 md:col-span-3",
 						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							nativeAndroid && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/5 p-3.5",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center justify-between gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center gap-2 text-xs font-semibold text-emerald-400",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Radio, { className: `h-3.5 w-3.5 ${lanShare?.active ? "animate-pulse" : ""}` }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Wi-Fi TV Cast · 0 Site Bandwidth" })]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											disabled: tvScanning || busyAction !== null,
+											onClick: () => void runTvScan(),
+											className: "inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-300 transition hover:border-emerald-400 disabled:opacity-50",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, { className: `h-3 w-3 ${tvScanning ? "animate-spin" : ""}` }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: tvScanning ? "Scanning…" : "Scan Wi-Fi" })]
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "space-y-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] p-2.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "text-[11px] font-medium text-[var(--sv-muted)]",
+											children: "Nearby Smart TVs on your Wi-Fi"
+										}), tvScanning && tvDevices.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center gap-2 py-2 text-xs text-[var(--sv-muted)]",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-3.5 w-3.5 animate-spin text-emerald-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Searching your Wi-Fi for TVs…" })]
+										}) : tvDevices.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "space-y-1.5",
+											children: tvDevices.map((dev) => {
+												const isActiveTv = activeTvDevice?.id === dev.id;
+												return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: `rounded-lg border p-2.5 transition ${isActiveTv ? "border-emerald-400/70 bg-emerald-500/15" : "border-[var(--sv-border)] bg-[var(--sv-surface)]"}`,
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+														type: "button",
+														disabled: busyAction !== null,
+														onClick: () => void handleCastToDiscoveredTv(dev),
+														className: "flex w-full items-center justify-between gap-2 text-left disabled:opacity-60",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+															className: "flex min-w-0 items-center gap-2.5",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tv, { className: "h-4 w-4 shrink-0 text-emerald-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																className: "min-w-0",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+																	className: "truncate text-xs font-semibold text-[var(--sv-text)]",
+																	children: dev.name
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+																	className: "truncate text-[10px] text-[var(--sv-muted)]",
+																	children: dev.canDirectCast ? "Tap to play straight on TV (no TV app)" : "Detected on Wi-Fi · Use link / Cast app"
+																})]
+															})]
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "shrink-0 font-mono text-[10px] font-semibold text-emerald-400",
+															children: isActiveTv ? "Playing" : dev.canDirectCast ? "Cast" : "Info"
+														})]
+													}), isActiveTv && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "mt-2 flex items-center gap-1.5 border-t border-emerald-500/25 pt-2",
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																type: "button",
+																disabled: busyAction !== null,
+																onClick: () => void handleTvTransport("play"),
+																className: "inline-flex items-center gap-1 rounded border border-[var(--sv-border)] bg-[var(--sv-bg)] px-2 py-1 text-[11px] font-medium text-[var(--sv-text)] hover:border-emerald-400",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { className: "h-3 w-3" }), " Play"]
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																type: "button",
+																disabled: busyAction !== null,
+																onClick: () => void handleTvTransport("pause"),
+																className: "inline-flex items-center gap-1 rounded border border-[var(--sv-border)] bg-[var(--sv-bg)] px-2 py-1 text-[11px] font-medium text-[var(--sv-text)] hover:border-emerald-400",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pause, { className: "h-3 w-3" }), " Pause"]
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																type: "button",
+																disabled: busyAction !== null,
+																onClick: () => void handleTvTransport("stop"),
+																className: "inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-300 hover:border-red-400",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Square, { className: "h-3 w-3" }), " Stop"]
+															})
+														]
+													})]
+												}, dev.id);
+											})
+										}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "py-1 text-[11px] leading-relaxed text-[var(--sv-muted)]",
+											children: tvScannedOnce ? "No DLNA Smart TV replied on this Wi-Fi. Make sure TV is ON and on the same Wi-Fi, or use Wi-Fi TV Share below." : "Tap Scan Wi-Fi to detect nearby Smart TVs."
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: handleToggleLanShare,
+										disabled: busyAction !== null,
+										className: `flex w-full items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left transition disabled:opacity-50 ${lanShare?.active ? "border-emerald-400/70 bg-emerald-500/20 text-white hover:bg-emerald-500/25" : "border-emerald-500/50 bg-emerald-500/10 text-[var(--sv-text)] hover:border-emerald-400"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex items-center gap-2.5",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Wifi, { className: "h-4 w-4 shrink-0 text-emerald-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+												className: "text-xs font-semibold",
+												children: busyAction === "lan" ? "Starting Wi-Fi TV Share…" : lanShare?.active ? "Stop Wi-Fi TV Share" : "Start Wi-Fi TV Share (Browser / QR)"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+												className: "text-[10px] text-[var(--sv-muted)]",
+												children: lanShare?.active ? "Phone is hosting the ad-free stream over home Wi-Fi" : "Fallback for TVs without DLNA — zero site bandwidth"
+											})] })]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "font-mono text-xs font-semibold text-emerald-400",
+											children: lanShare?.active ? "Stop" : "Start"
+										})]
+									}),
+									lanShare?.active && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "space-y-2 rounded-lg border border-emerald-500/30 bg-[var(--sv-bg)] p-3",
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+												className: "text-[11px] font-medium text-[var(--sv-muted)]",
+												children: "Open this link in your Smart TV browser (same Wi-Fi):"
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex items-center gap-2",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+													className: "min-w-0 flex-1 truncate rounded bg-[var(--sv-surface)] px-2.5 py-1.5 font-mono text-xs text-emerald-300",
+													children: lanShare.watchUrl
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+													type: "button",
+													onClick: () => handleCopy(lanShare.watchUrl, "lan"),
+													className: "inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--sv-text)] hover:border-emerald-400",
+													children: [copiedKey === "lan" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "h-3.5 w-3.5 text-emerald-400" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Copy, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: copiedKey === "lan" ? "Copied" : "Copy" })]
+												})]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex flex-wrap gap-2 pt-0.5",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+													type: "button",
+													disabled: busyAction !== null,
+													onClick: () => void handleOpenInCastApp("view"),
+													className: "inline-flex items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--sv-text)] hover:border-emerald-400 disabled:opacity-50",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cast, { className: "h-3.5 w-3.5 text-emerald-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Open in Cast / VLC App" })]
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+													type: "button",
+													disabled: busyAction !== null,
+													onClick: () => void handleOpenInCastApp("share"),
+													className: "inline-flex items-center gap-1.5 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--sv-text)] hover:border-emerald-400 disabled:opacity-50",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { className: "h-3.5 w-3.5 text-[var(--sv-muted)]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Share TV Link" })]
+												})]
+											})
+										]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: handleOpenMirrorSettings,
+										disabled: busyAction !== null,
+										className: "flex w-full items-center justify-between gap-3 rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] px-3 py-2 text-left text-[11px] text-[var(--sv-muted)] transition hover:border-[var(--sv-accent)] hover:text-[var(--sv-text)] disabled:opacity-50",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Phone Wireless Display Settings (optional)" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "font-mono text-[10px]",
+											children: "Open"
+										})]
+									})
+								]
+							}),
+							!nativeAndroid && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
 								onClick: handleChromecast,
 								disabled: busyAction !== null,
@@ -101486,8 +102002,7 @@ function CastModal({ isOpen, onClose, video, useRelay, videoElement, onOpenWatch
 									className: "font-mono text-xs text-[var(--sv-accent)]",
 									children: "Launch"
 								})]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
 								onClick: handleRemotePlayback,
 								disabled: busyAction !== null,
@@ -101505,7 +102020,7 @@ function CastModal({ isOpen, onClose, video, useRelay, videoElement, onOpenWatch
 									className: "font-mono text-xs text-[var(--sv-muted)]",
 									children: "Scan"
 								})]
-							}),
+							})] }),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "rounded-lg border border-[var(--sv-border)] bg-[var(--sv-bg)] p-4",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -101544,7 +102059,7 @@ function CastModal({ isOpen, onClose, video, useRelay, videoElement, onOpenWatch
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "flex items-center gap-1.5 text-xs font-medium text-[var(--sv-text)]",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(QrCode, { className: "h-3.5 w-3.5 text-[var(--sv-accent)]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Scan on Phone or TV" })]
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(QrCode, { className: "h-3.5 w-3.5 text-[var(--sv-accent)]" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: lanShare?.active ? "Scan for Wi-Fi TV Stream" : "Scan on Phone or TV" })]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 								className: "mt-3 flex h-44 w-44 items-center justify-center rounded-lg bg-slate-50 p-2",
@@ -101559,9 +102074,9 @@ function CastModal({ isOpen, onClose, video, useRelay, videoElement, onOpenWatch
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 								className: "mt-3 text-xs leading-relaxed text-[var(--sv-muted)]",
-								children: "Opens a clean full-screen video receiver with zero ads or popups."
+								children: lanShare?.active ? "Served directly by your phone over Wi-Fi — zero website bandwidth used." : "Opens a clean full-screen video receiver with zero ads or popups."
 							}),
-							typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" || window.location.hostname.startsWith("ais-dev-")) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							!lanShare?.active && typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" || window.location.hostname.startsWith("ais-dev-")) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 								className: "mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-snug text-amber-400",
 								children: "Tip: Smart TVs cannot log into private preview URLs. Open your public Shared App URL or Render URL so your TV loads without signing in."
 							})

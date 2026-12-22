@@ -887,6 +887,10 @@
     max-height: 70vh;
   }
 
+  .max-h-\[75vh\] {
+    max-height: 75vh;
+  }
+
   .max-h-\[90vh\] {
     max-height: 90vh;
   }
@@ -1644,6 +1648,26 @@
     }
   }
 
+  .border-emerald-400\/70 {
+    border-color: #00d294b3;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .border-emerald-400\/70 {
+      border-color: color-mix(in oklab, var(--color-emerald-400) 70%, transparent);
+    }
+  }
+
+  .border-emerald-500\/25 {
+    border-color: #00bb7f40;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .border-emerald-500\/25 {
+      border-color: color-mix(in oklab, var(--color-emerald-500) 25%, transparent);
+    }
+  }
+
   .border-emerald-500\/30 {
     border-color: #00bb7f4d;
   }
@@ -1654,6 +1678,16 @@
     }
   }
 
+  .border-emerald-500\/35 {
+    border-color: #00bb7f59;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .border-emerald-500\/35 {
+      border-color: color-mix(in oklab, var(--color-emerald-500) 35%, transparent);
+    }
+  }
+
   .border-emerald-500\/40 {
     border-color: #00bb7f66;
   }
@@ -1661,6 +1695,16 @@
   @supports (color: color-mix(in lab, red, red)) {
     .border-emerald-500\/40 {
       border-color: color-mix(in oklab, var(--color-emerald-500) 40%, transparent);
+    }
+  }
+
+  .border-emerald-500\/50 {
+    border-color: #00bb7f80;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .border-emerald-500\/50 {
+      border-color: color-mix(in oklab, var(--color-emerald-500) 50%, transparent);
     }
   }
 
@@ -2190,6 +2234,16 @@
     }
   }
 
+  .bg-emerald-500\/5 {
+    background-color: #00bb7f0d;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .bg-emerald-500\/5 {
+      background-color: color-mix(in oklab, var(--color-emerald-500) 5%, transparent);
+    }
+  }
+
   .bg-emerald-500\/10 {
     background-color: #00bb7f1a;
   }
@@ -2697,8 +2751,16 @@
     padding-block: calc(var(--spacing) * 16);
   }
 
+  .pt-0\.5 {
+    padding-top: calc(var(--spacing) * .5);
+  }
+
   .pt-1 {
     padding-top: var(--spacing);
+  }
+
+  .pt-2 {
+    padding-top: calc(var(--spacing) * 2);
   }
 
   .pt-2\.5 {
@@ -3665,6 +3727,14 @@
       border-color: var(--color-amber-300);
     }
 
+    .hover\:border-emerald-400:hover {
+      border-color: var(--color-emerald-400);
+    }
+
+    .hover\:border-red-400:hover {
+      border-color: var(--color-red-400);
+    }
+
     .hover\:border-red-500\/40:hover {
       border-color: #fb2c3666;
     }
@@ -3782,6 +3852,16 @@
     @supports (color: color-mix(in lab, red, red)) {
       .hover\:bg-emerald-500\/20:hover {
         background-color: color-mix(in oklab, var(--color-emerald-500) 20%, transparent);
+      }
+    }
+
+    .hover\:bg-emerald-500\/25:hover {
+      background-color: #00bb7f40;
+    }
+
+    @supports (color: color-mix(in lab, red, red)) {
+      .hover\:bg-emerald-500\/25:hover {
+        background-color: color-mix(in oklab, var(--color-emerald-500) 25%, transparent);
       }
     }
 

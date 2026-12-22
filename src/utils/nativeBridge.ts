@@ -14,6 +14,26 @@ export interface NativeAppInfo {
   packageName: string;
 }
 
+export interface LanTvShareStatus {
+  active: boolean;
+  lanIp: string;
+  port: number;
+  watchUrl: string;
+  streamUrl: string;
+  title: string;
+}
+
+export interface DiscoveredTvDevice {
+  id: string;
+  name: string;
+  manufacturer: string;
+  model: string;
+  location: string;
+  controlUrl: string;
+  canDirectCast: boolean;
+  protocol: string;
+}
+
 export interface NativeNotificationPayload {
   kind?: 'message' | 'match-live' | 'match-soon';
   friendshipId?: string;
@@ -54,6 +74,32 @@ interface StreamVaultNativePluginInterface {
   getAppInfo(): Promise<NativeAppInfo>;
   openExternalUrl(options: { url: string }): Promise<{ opened: boolean }>;
   setImmersiveFullscreen(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
+  startLanTvShare(options: {
+    url: string;
+    ref?: string;
+    title?: string;
+    isHls?: boolean;
+  }): Promise<LanTvShareStatus>;
+  stopLanTvShare(): Promise<{ active: boolean }>;
+  getLanTvShareStatus(): Promise<LanTvShareStatus>;
+  openScreenCastSettings(): Promise<{ opened: boolean; action?: string }>;
+  openStreamInExternalApp(options: {
+    url: string;
+    title?: string;
+    mode?: 'view' | 'share';
+    mimeType?: string;
+  }): Promise<{ opened: boolean }>;
+  discoverTvDevices(options?: { timeoutMs?: number }): Promise<{ devices: DiscoveredTvDevice[] }>;
+  castToTvDevice(options: {
+    controlUrl: string;
+    streamUrl: string;
+    title?: string;
+    mimeType?: string;
+  }): Promise<{ ok: boolean; message: string }>;
+  controlTvDevice(options: {
+    controlUrl: string;
+    action: 'play' | 'pause' | 'stop';
+  }): Promise<{ ok: boolean }>;
   addListener(
     eventName: 'notificationTap',
     listenerFunc: (event: { payload?: NativeNotificationPayload; rawPayload?: string }) => void,
@@ -270,5 +316,121 @@ export async function setNativeImmersiveFullscreen(enabled: boolean): Promise<bo
     return Boolean(res?.enabled === enabled);
   } catch {
     return false;
+  }
+}
+
+export async function startNativeLanTvShare(options: {
+  url: string;
+  ref?: string;
+  title?: string;
+  isHls?: boolean;
+}): Promise<{ ok: true; status: LanTvShareStatus } | { ok: false; error: string }> {
+  if (!hasNativeStreamRelay()) {
+    return {
+      ok: false,
+      error: 'Wi-Fi TV Share is available inside the StreamVault Android app.',
+    };
+  }
+  try {
+    const status = await StreamVaultNative.startLanTvShare(options);
+    return { ok: true, status };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to start Wi-Fi TV Share.';
+    return { ok: false, error: msg };
+  }
+}
+
+export async function stopNativeLanTvShare(): Promise<void> {
+  if (!hasNativeStreamRelay()) return;
+  try {
+    await StreamVaultNative.stopLanTvShare();
+  } catch {
+    // Ignore stop errors
+  }
+}
+
+export async function getNativeLanTvShareStatus(): Promise<LanTvShareStatus | null> {
+  if (!hasNativeStreamRelay()) return null;
+  try {
+    return await StreamVaultNative.getLanTvShareStatus();
+  } catch {
+    return null;
+  }
+}
+
+export async function openNativeScreenCastSettings(): Promise<boolean> {
+  if (!hasNativeStreamRelay()) return false;
+  try {
+    const res = await StreamVaultNative.openScreenCastSettings();
+    return Boolean(res?.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function openNativeStreamInExternalApp(options: {
+  url: string;
+  title?: string;
+  mode?: 'view' | 'share';
+  mimeType?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!hasNativeStreamRelay()) {
+    return { ok: false, error: 'External Cast apps are only launched from the Android APK.' };
+  }
+  try {
+    const res = await StreamVaultNative.openStreamInExternalApp(options);
+    return { ok: Boolean(res?.opened) };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'No compatible TV Cast / video app found.';
+    return { ok: false, error: msg };
+  }
+}
+
+export async function discoverNativeTvDevices(
+  timeoutMs = 3200,
+): Promise<{ ok: true; devices: DiscoveredTvDevice[] } | { ok: false; error: string }> {
+  if (!hasNativeStreamRelay()) {
+    return { ok: false, error: 'Wi-Fi TV scanning is available in the StreamVault Android app.' };
+  }
+  try {
+    const res = await StreamVaultNative.discoverTvDevices({ timeoutMs });
+    return { ok: true, devices: Array.isArray(res?.devices) ? res.devices : [] };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to scan Wi-Fi for TVs.';
+    return { ok: false, error: msg };
+  }
+}
+
+export async function castToNativeTvDevice(options: {
+  controlUrl: string;
+  streamUrl: string;
+  title?: string;
+  mimeType?: string;
+}): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  if (!hasNativeStreamRelay()) {
+    return { ok: false, error: 'Direct Wi-Fi TV casting is available in the StreamVault Android app.' };
+  }
+  try {
+    const res = await StreamVaultNative.castToTvDevice(options);
+    return { ok: true, message: res?.message || 'Playing on TV over Wi-Fi.' };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Failed to cast to TV.';
+    return { ok: false, error: msg };
+  }
+}
+
+export async function controlNativeTvDevice(
+  controlUrl: string,
+  action: 'play' | 'pause' | 'stop',
+): Promise<{ ok: boolean; error?: string }> {
+  if (!hasNativeStreamRelay()) {
+    return { ok: false, error: 'Unavailable outside Android app.' };
+  }
+  try {
+    const res = await StreamVaultNative.controlTvDevice({ controlUrl, action });
+    return { ok: Boolean(res?.ok) };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'TV rejected command.';
+    return { ok: false, error: msg };
   }
 }

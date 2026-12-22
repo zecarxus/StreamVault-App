@@ -9,9 +9,11 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 
 import androidx.core.app.NotificationManagerCompat;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -22,6 +24,10 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
 import org.json.JSONObject;
+
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Capacitor bridge exposing the in-device OkHttp direct stream relay and
@@ -38,6 +44,12 @@ import org.json.JSONObject;
 )
 public class StreamVaultNativePlugin extends Plugin {
     private static final String PERM_ALIAS = "notifications";
+    private final LanTvCastManager tvCastManager = new LanTvCastManager();
+    private final ExecutorService tvExecutor = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "sv-tv-cast");
+        t.setDaemon(true);
+        return t;
+    });
 
     @Override
     public void load() {
@@ -325,5 +337,206 @@ public class StreamVaultNativePlugin extends Plugin {
         } catch (Exception e) {
             call.reject("Unable to update fullscreen mode.");
         }
+    }
+
+    @PluginMethod
+    public void startLanTvShare(PluginCall call) {
+        String url = call.getString("url", "");
+        String ref = call.getString("ref", null);
+        String title = call.getString("title", "StreamVault TV");
+        boolean isHls = Boolean.TRUE.equals(call.getBoolean("isHls", false));
+
+        if (url == null || url.trim().isEmpty()) {
+            call.reject("Missing url parameter.");
+            return;
+        }
+
+        try {
+            LocalStreamRelayServer.LanShareInfo info =
+                    LocalStreamRelayServer.getInstance().startLanTvShare(url, ref, title, isHls);
+            JSObject ret = new JSObject();
+            ret.put("active", info.active);
+            ret.put("lanIp", info.lanIp);
+            ret.put("port", info.port);
+            ret.put("watchUrl", info.watchUrl);
+            ret.put("streamUrl", info.streamUrl);
+            ret.put("title", info.title);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject(e.getMessage() != null ? e.getMessage() : "Unable to start Wi-Fi TV Share.");
+        }
+    }
+
+    @PluginMethod
+    public void stopLanTvShare(PluginCall call) {
+        LocalStreamRelayServer.getInstance().stopLanTvShare();
+        JSObject ret = new JSObject();
+        ret.put("active", false);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getLanTvShareStatus(PluginCall call) {
+        LocalStreamRelayServer.LanShareInfo info =
+                LocalStreamRelayServer.getInstance().getLanTvShareInfo();
+        JSObject ret = new JSObject();
+        ret.put("active", info.active);
+        ret.put("lanIp", info.lanIp);
+        ret.put("port", info.port);
+        ret.put("watchUrl", info.watchUrl);
+        ret.put("streamUrl", info.streamUrl);
+        ret.put("title", info.title);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openScreenCastSettings(PluginCall call) {
+        Context ctx = getContext();
+        String[] actions = new String[]{
+                Settings.ACTION_CAST_SETTINGS,
+                "com.samsung.wfd.LAUNCH_WFD_PICKER_DLG",
+                Settings.ACTION_DISPLAY_SETTINGS,
+                Settings.ACTION_SETTINGS
+        };
+        for (String action : actions) {
+            try {
+                Intent intent = new Intent(action);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (intent.resolveActivity(ctx.getPackageManager()) != null) {
+                    ctx.startActivity(intent);
+                    JSObject ret = new JSObject();
+                    ret.put("opened", true);
+                    ret.put("action", action);
+                    call.resolve(ret);
+                    return;
+                }
+            } catch (Exception ignored) {
+                // Try next system mirroring intent
+            }
+        }
+        call.reject("Could not open phone screen mirroring settings.");
+    }
+
+    @PluginMethod
+    public void openStreamInExternalApp(PluginCall call) {
+        String rawUrl = call.getString("url", "");
+        String title = call.getString("title", "StreamVault");
+        String mode = call.getString("mode", "view");
+        String mime = call.getString("mimeType", "video/*");
+
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            call.reject("Missing url parameter.");
+            return;
+        }
+
+        try {
+            Uri uri = Uri.parse(rawUrl.trim());
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
+            if (!"http".equals(scheme) && !"https".equals(scheme)) {
+                call.reject("Only http/https URLs are supported.");
+                return;
+            }
+
+            Context ctx = getContext();
+            Intent chooser;
+            if ("share".equalsIgnoreCase(mode)) {
+                Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                sendIntent.setType("text/plain");
+                sendIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+                sendIntent.putExtra(Intent.EXTRA_TEXT, rawUrl.trim());
+                chooser = Intent.createChooser(sendIntent, "Send TV Stream Link");
+            } else {
+                Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                viewIntent.setDataAndType(uri, mime != null && !mime.isEmpty() ? mime : "video/*");
+                viewIntent.putExtra("title", title);
+                chooser = Intent.createChooser(viewIntent, "Open in TV Cast / Video App");
+            }
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(chooser);
+
+            JSObject ret = new JSObject();
+            ret.put("opened", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("No compatible Cast or video app found on this phone.");
+        }
+    }
+
+    @PluginMethod
+    public void discoverTvDevices(PluginCall call) {
+        int timeoutMs = call.getInt("timeoutMs", 3200);
+        Context ctx = getContext();
+        tvExecutor.execute(() -> {
+            try {
+                List<LanTvCastManager.TvDevice> devices = tvCastManager.discoverDevices(ctx, timeoutMs);
+                JSArray arr = new JSArray();
+                for (LanTvCastManager.TvDevice d : devices) {
+                    JSObject obj = new JSObject();
+                    obj.put("id", d.id);
+                    obj.put("name", d.name);
+                    obj.put("manufacturer", d.manufacturer);
+                    obj.put("model", d.model);
+                    obj.put("location", d.location);
+                    obj.put("controlUrl", d.controlUrl);
+                    obj.put("canDirectCast", d.canDirectCast);
+                    obj.put("protocol", d.protocol);
+                    arr.put(obj);
+                }
+                JSObject ret = new JSObject();
+                ret.put("devices", arr);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "Unable to scan Wi-Fi for TVs.");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void castToTvDevice(PluginCall call) {
+        String controlUrl = call.getString("controlUrl", "");
+        String streamUrl = call.getString("streamUrl", "");
+        String title = call.getString("title", "StreamVault");
+        String mimeType = call.getString("mimeType", "video/mp4");
+
+        if (controlUrl == null || controlUrl.trim().isEmpty()) {
+            call.reject("Selected TV does not support direct Wi-Fi casting.");
+            return;
+        }
+        if (streamUrl == null || streamUrl.trim().isEmpty()) {
+            call.reject("Missing Wi-Fi stream URL.");
+            return;
+        }
+
+        tvExecutor.execute(() -> {
+            try {
+                String msg = tvCastManager.castStreamToTv(controlUrl, streamUrl, title, mimeType);
+                JSObject ret = new JSObject();
+                ret.put("ok", true);
+                ret.put("message", msg);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "Failed to start playback on TV.");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void controlTvDevice(PluginCall call) {
+        String controlUrl = call.getString("controlUrl", "");
+        String action = call.getString("action", "");
+        if (controlUrl == null || controlUrl.trim().isEmpty() || action == null || action.trim().isEmpty()) {
+            call.reject("Missing control parameters.");
+            return;
+        }
+        tvExecutor.execute(() -> {
+            try {
+                tvCastManager.sendTransportCommand(controlUrl, action);
+                JSObject ret = new JSObject();
+                ret.put("ok", true);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "TV rejected command.");
+            }
+        });
     }
 }

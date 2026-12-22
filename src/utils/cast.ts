@@ -46,6 +46,7 @@ export interface CastAttemptResult {
   ok: boolean;
   message: string;
   deviceName?: string;
+  cancelled?: boolean;
 }
 
 let castInitPromise: Promise<boolean> | null = null;
@@ -204,7 +205,16 @@ export async function triggerBrowserRemotePlayback(
       return { ok: true, message: 'Sent playback prompt to selected wireless display.' };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (msg.toLowerCase().includes('notfound') || msg.toLowerCase().includes('notavailable')) {
+      const lowerMsg = msg.toLowerCase();
+      if (lowerMsg.includes('dismissed') || lowerMsg.includes('cancel') || lowerMsg.includes('abort')) {
+        return {
+          ok: false,
+          cancelled: true,
+          message:
+            'Cast picker closed. If no TV showed up, turn on screen mirroring (Smart View / AirPlay) or open the QR TV Receiver link on your TV.',
+        };
+      }
+      if (lowerMsg.includes('notfound') || lowerMsg.includes('notavailable')) {
         return {
           ok: false,
           message:
