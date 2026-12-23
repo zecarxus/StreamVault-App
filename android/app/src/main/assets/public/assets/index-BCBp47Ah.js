@@ -61503,7 +61503,7 @@ async function getCurrentAppVersion() {
 		const info = await getNativeAppInfo();
 		if (info?.versionName) return normalizeVersion(info.versionName);
 	}
-	return normalizeVersion("1.1.3");
+	return normalizeVersion("1.1.4");
 }
 async function fetchLatestReleaseFromApi() {
 	try {
@@ -105652,7 +105652,7 @@ function ToggleRow({ label, description, checked, onChange }) {
 }
 function SettingsModal({ isOpen, onClose, settings, onUpdateSettings, onOpenInstallGuide, onOpenSupport, onCheckForUpdates, profile, onUpdateAvatar, isOwner = false, ownerUid = null, effectiveUseRelay, relayPassArmed = false, onRequestRelayToggle }) {
 	const { isInstallable, isInstalled, install } = usePWAInstall();
-	const [appVersion, setAppVersion] = (0, import_react.useState)("1.1.3");
+	const [appVersion, setAppVersion] = (0, import_react.useState)(() => "1.1.4");
 	const [updateCheckState, setUpdateCheckState] = (0, import_react.useState)("idle");
 	const [relayCodes, setRelayCodes] = (0, import_react.useState)([]);
 	const [codesLoading, setCodesLoading] = (0, import_react.useState)(false);
