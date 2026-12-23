@@ -7,21 +7,36 @@ import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
 
 public class MainActivity extends BridgeActivity {
     private static final int APP_BG_COLOR = Color.parseColor("#090C12");
-    private volatile boolean immersiveFullscreenEnabled = false;
+    private volatile boolean jsImmersiveEnabled = false;
+    private volatile boolean customViewActive = false;
+
+    private FrameLayout customFullscreenContainer = null;
+    private View customFullscreenView = null;
+    private WebChromeClient.CustomViewCallback customViewCallback = null;
+    private OnBackPressedCallback customViewBackCallback = null;
+
+    private boolean isImmersiveActive() {
+        return jsImmersiveEnabled || customViewActive;
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -41,6 +56,14 @@ public class MainActivity extends BridgeActivity {
             // Relay can be restarted lazily when playback starts
         }
 
+        customViewBackCallback = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                hideCustomFullscreenView();
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, customViewBackCallback);
+
         // Allow WebView (loaded over HTTPS from Vercel) to fetch from our in-process
         // 127.0.0.1 OkHttp relay while network_security_config blocks cleartext everywhere else.
         if (this.bridge != null) {
@@ -50,6 +73,21 @@ public class MainActivity extends BridgeActivity {
                 WebSettings settings = webView.getSettings();
                 settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
                 settings.setMediaPlaybackRequiresUserGesture(false);
+
+                // Capacitor's default BridgeWebChromeClient immediately cancels HTML5 fullscreen
+                // (used by embedded players inside Rust iframes). Subclass it to display custom
+                // fullscreen views edge-to-edge with hidden status & navigation bars.
+                webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+                    @Override
+                    public void onShowCustomView(View view, WebChromeClient.CustomViewCallback callback) {
+                        showCustomFullscreenView(view, callback);
+                    }
+
+                    @Override
+                    public void onHideCustomView() {
+                        hideCustomFullscreenView();
+                    }
+                });
             }
         }
 
@@ -61,7 +99,7 @@ public class MainActivity extends BridgeActivity {
             View decorView = window.getDecorView();
             decorView.setBackgroundColor(APP_BG_COLOR);
             decorView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                if (immersiveFullscreenEnabled && (
+                if (isImmersiveActive() && (
                         v.getPaddingLeft() != 0
                                 || v.getPaddingTop() != 0
                                 || v.getPaddingRight() != 0
@@ -73,9 +111,86 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void showCustomFullscreenView(View view, WebChromeClient.CustomViewCallback callback) {
+        if (view == null) {
+            if (callback != null) callback.onCustomViewHidden();
+            return;
+        }
+        runOnUiThread(() -> {
+            if (customFullscreenView != null) {
+                if (callback != null) callback.onCustomViewHidden();
+                return;
+            }
+            Window window = getWindow();
+            if (window == null || !(window.getDecorView() instanceof ViewGroup)) {
+                if (callback != null) callback.onCustomViewHidden();
+                return;
+            }
+            ViewGroup decorView = (ViewGroup) window.getDecorView();
+
+            customFullscreenView = view;
+            customViewCallback = callback;
+            customViewActive = true;
+
+            FrameLayout container = new FrameLayout(this);
+            container.setBackgroundColor(Color.BLACK);
+            container.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+            ));
+            container.addView(view, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+            ));
+            customFullscreenContainer = container;
+            decorView.addView(container, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+            ));
+
+            if (customViewBackCallback != null) {
+                customViewBackCallback.setEnabled(true);
+            }
+            applyImmersiveFullscreen(true);
+        });
+    }
+
+    private void hideCustomFullscreenView() {
+        runOnUiThread(() -> {
+            if (!customViewActive && customFullscreenContainer == null && customFullscreenView == null) {
+                return;
+            }
+            customViewActive = false;
+            if (customViewBackCallback != null) {
+                customViewBackCallback.setEnabled(false);
+            }
+
+            Window window = getWindow();
+            if (window != null && window.getDecorView() instanceof ViewGroup && customFullscreenContainer != null) {
+                ViewGroup decorView = (ViewGroup) window.getDecorView();
+                decorView.removeView(customFullscreenContainer);
+            }
+            if (customFullscreenContainer != null) {
+                customFullscreenContainer.removeAllViews();
+                customFullscreenContainer = null;
+            }
+            customFullscreenView = null;
+
+            WebChromeClient.CustomViewCallback cb = customViewCallback;
+            customViewCallback = null;
+            if (cb != null) {
+                try {
+                    cb.onCustomViewHidden();
+                } catch (Exception ignored) {
+                }
+            }
+            applyImmersiveFullscreen(jsImmersiveEnabled);
+        });
+    }
+
     public void setImmersiveFullscreen(boolean enabled) {
-        immersiveFullscreenEnabled = enabled;
-        runOnUiThread(() -> applyImmersiveFullscreen(enabled));
+        jsImmersiveEnabled = enabled;
+        runOnUiThread(() -> applyImmersiveFullscreen(isImmersiveActive()));
     }
 
     @SuppressWarnings("deprecation")
@@ -128,7 +243,7 @@ public class MainActivity extends BridgeActivity {
             }
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
             decorView.post(() -> {
-                if (immersiveFullscreenEnabled) {
+                if (isImmersiveActive()) {
                     decorView.setPadding(0, 0, 0, 0);
                 }
             });
@@ -153,7 +268,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && immersiveFullscreenEnabled) {
+        if (hasFocus && isImmersiveActive()) {
             applyImmersiveFullscreen(true);
         }
     }
@@ -161,7 +276,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
-        if (immersiveFullscreenEnabled) {
+        if (isImmersiveActive()) {
             applyImmersiveFullscreen(true);
         }
     }
@@ -169,13 +284,18 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (immersiveFullscreenEnabled) {
+        if (isImmersiveActive()) {
             applyImmersiveFullscreen(true);
         }
     }
 
     @Override
     public void onDestroy() {
+        customViewActive = false;
+        jsImmersiveEnabled = false;
+        customFullscreenContainer = null;
+        customFullscreenView = null;
+        customViewCallback = null;
         LocalStreamRelayServer.getInstance().stop();
         super.onDestroy();
     }

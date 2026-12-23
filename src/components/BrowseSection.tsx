@@ -55,6 +55,7 @@ import type {
 import { RUST_PRO_LEAGUES, type RustPreferences } from '../utils/rustPreferences';
 import { safeFetchJson } from '../utils/safeFetchJson';
 import type { BrowserNotifPermission } from './NotificationCenter';
+import { RustEmbedPlayer } from './RustEmbedPlayer';
 import { RustPreferencesDrawer } from './RustPreferencesDrawer';
 import { RUST_BG_IMAGE, RustSportsView } from './RustSportsView';
 import { VideoTheater } from './VideoTheater';
@@ -1596,17 +1597,12 @@ export function BrowseSection({
                 onVideoElementReady={onVideoElementReady}
               />
             ) : (
-              <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#34245C] bg-black">
-                <iframe
-                  key={activeRustStreamUrl}
-                  src={activeRustStreamUrl}
-                  title={`${selectedMatch.homeTeam} vs ${selectedMatch.awayTeam} — ${activeRustStream.label}`}
-                  allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-                  allowFullScreen
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full border-0"
-                />
-              </div>
+              <RustEmbedPlayer
+                src={activeRustStreamUrl}
+                title={`${selectedMatch.homeTeam} vs ${selectedMatch.awayTeam}`}
+                channelLabel={activeRustStream.label}
+                isLive={selectedMatch.status === 'live'}
+              />
             )
           ) : (
             <div className="rounded-xl border border-[#34245C] bg-[#0B0714]/80 px-5 py-8 text-center">
