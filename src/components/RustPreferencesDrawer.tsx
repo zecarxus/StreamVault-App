@@ -251,7 +251,7 @@ export function RustPreferencesDrawer({
               </button>
             </div>
             <p className="text-xs leading-relaxed text-purple-200/70">
-              Major leagues, MLS, Brasileirão, and Saudi Pro League are on by default. Toggle any other league or cup below.
+              Toggle any league or cup below to immediately add or remove its matches and tables in All Matches.
             </p>
 
             {(['major', 'more'] as const).map((groupKey) => {
@@ -259,7 +259,7 @@ export function RustPreferencesDrawer({
               return (
                 <div key={groupKey} className="space-y-1 pt-1">
                   <div className="px-2 pb-0.5 font-mono text-[10px] font-semibold tracking-wider text-purple-300/75 uppercase">
-                    {groupKey === 'major' ? 'Major Leagues (Default)' : 'More Leagues & Cups'}
+                    {groupKey === 'major' ? 'Default Leagues' : 'More Leagues & Cups'}
                   </div>
                   {items.map((league) => {
                     const checked = selectedSet.has(league.id);

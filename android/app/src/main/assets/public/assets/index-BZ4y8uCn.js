@@ -62333,85 +62333,85 @@ var RUST_PRO_LEAGUES = [
 		id: "573",
 		name: "UEFA Europa League",
 		shortName: "Europa League",
-		group: "more",
-		defaultEnabled: false
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "7685",
 		name: "UEFA Conference League",
 		shortName: "Conference League",
-		group: "more",
-		defaultEnabled: false
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "472",
 		name: "UEFA Super Cup",
 		shortName: "UEFA Super Cup",
-		group: "more",
-		defaultEnabled: false
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "7016",
 		name: "UEFA Nations League",
 		shortName: "Nations League",
-		group: "more",
-		defaultEnabled: false
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "6316",
 		name: "UEFA Euro",
 		shortName: "Euro",
-		group: "more",
-		defaultEnabled: false
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "5930",
 		name: "FIFA World Cup",
 		shortName: "World Cup",
-		group: "more",
-		defaultEnabled: false
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "5096",
 		name: "FIFA Club World Cup",
 		shortName: "Club World Cup",
-		group: "more",
-		defaultEnabled: false
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "595",
 		name: "Copa América",
 		shortName: "Copa América",
-		group: "more",
-		defaultEnabled: false
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "102",
 		name: "CONMEBOL Libertadores",
 		shortName: "Libertadores",
-		group: "more",
-		defaultEnabled: false
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "389",
 		name: "CONMEBOL Sudamericana",
 		shortName: "Sudamericana",
-		group: "more",
-		defaultEnabled: false
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "623",
 		name: "AFC Champions League Elite",
 		shortName: "AFC Champions",
-		group: "more",
-		defaultEnabled: false
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "6164",
 		name: "Saudi Super Cup",
 		shortName: "Saudi Super Cup",
-		group: "more",
-		defaultEnabled: false
+		group: "major",
+		defaultEnabled: true
 	},
 	{
 		id: "6172",
@@ -62520,6 +62520,7 @@ var RUST_PRO_LEAGUES = [
 	}
 ];
 var ALL_RUST_LEAGUE_IDS = RUST_PRO_LEAGUES.map((l) => l.id);
+var ALL_RUST_LEAGUE_ID_SET = new Set(ALL_RUST_LEAGUE_IDS);
 var DEFAULT_RUST_LEAGUE_IDS = RUST_PRO_LEAGUES.filter((l) => l.defaultEnabled).map((l) => l.id);
 var RUST_TIMEZONE_OPTIONS = [
 	{
@@ -62580,7 +62581,7 @@ var RUST_TIMEZONE_OPTIONS = [
 	}
 ];
 var RUST_PREFS_STORAGE_KEY = "streamvault_rust_prefs_v1";
-var RUST_LEAGUES_MIGRATION_KEY = "streamvault_rust_leagues_v2";
+var RUST_LEAGUES_MIGRATION_KEY = "streamvault_rust_leagues_v3";
 var DEFAULT_RUST_PREFERENCES = {
 	timeFormat: "auto",
 	timezone: "auto",
@@ -62596,11 +62597,11 @@ function loadRustPreferences() {
 			return DEFAULT_RUST_PREFERENCES;
 		}
 		const parsed = JSON.parse(raw);
-		const validIds = new Set(ALL_RUST_LEAGUE_IDS);
-		let selectedLeagueIds = Array.isArray(parsed.selectedLeagueIds) ? parsed.selectedLeagueIds.filter((id) => typeof id === "string" && validIds.has(id)) : DEFAULT_RUST_LEAGUE_IDS;
+		let selectedLeagueIds = Array.isArray(parsed.selectedLeagueIds) ? parsed.selectedLeagueIds.map((id) => typeof id === "string" || typeof id === "number" ? String(id).trim() : "").filter((id) => id && ALL_RUST_LEAGUE_ID_SET.has(id)) : [...DEFAULT_RUST_LEAGUE_IDS];
 		let migrated = false;
 		if (!window.localStorage.getItem(RUST_LEAGUES_MIGRATION_KEY)) {
-			selectedLeagueIds = [...DEFAULT_RUST_LEAGUE_IDS];
+			const merged = /* @__PURE__ */ new Set([...selectedLeagueIds, ...DEFAULT_RUST_LEAGUE_IDS]);
+			selectedLeagueIds = ALL_RUST_LEAGUE_IDS.filter((lid) => merged.has(lid));
 			migrated = true;
 			window.localStorage.setItem(RUST_LEAGUES_MIGRATION_KEY, "1");
 		}
@@ -62738,13 +62739,14 @@ function competitionNameMatchesSelected(rawName, selectedIds) {
 }
 function matchBelongsToLeagueIds(match, selectedIds) {
 	if (selectedIds.size === 0) return false;
-	if (match.competitionId) return selectedIds.has(match.competitionId);
+	const compId = match.competitionId != null ? String(match.competitionId).trim() : "";
+	if (compId && ALL_RUST_LEAGUE_ID_SET.has(compId)) return selectedIds.has(compId);
 	return competitionNameMatchesSelected(match.competition, selectedIds);
 }
 function leagueMatchesSelectedIds(league, selectedIds) {
 	if (selectedIds.size === 0) return false;
-	const id = String(league.id || "");
-	if (id && ALL_RUST_LEAGUE_IDS.includes(id)) return selectedIds.has(id);
+	const id = league.id != null ? String(league.id).trim() : "";
+	if (id && ALL_RUST_LEAGUE_ID_SET.has(id)) return selectedIds.has(id);
 	return competitionNameMatchesSelected(league.name, selectedIds);
 }
 var CLUB_NOISE_WORDS = /* @__PURE__ */ new Set([
@@ -63053,7 +63055,7 @@ function RustPreferencesDrawer({ open, preferences, browserPermission, onRequest
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 									className: "text-xs leading-relaxed text-purple-200/70",
-									children: "Major leagues, MLS, Brasileirão, and Saudi Pro League are on by default. Toggle any other league or cup below."
+									children: "Toggle any league or cup below to immediately add or remove its matches and tables in All Matches."
 								}),
 								["major", "more"].map((groupKey) => {
 									const items = RUST_PRO_LEAGUES.filter((l) => l.group === groupKey);
@@ -63061,7 +63063,7 @@ function RustPreferencesDrawer({ open, preferences, browserPermission, onRequest
 										className: "space-y-1 pt-1",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 											className: "px-2 pb-0.5 font-mono text-[10px] font-semibold tracking-wider text-purple-300/75 uppercase",
-											children: groupKey === "major" ? "Major Leagues (Default)" : "More Leagues & Cups"
+											children: groupKey === "major" ? "Default Leagues" : "More Leagues & Cups"
 										}), items.map((league) => {
 											const checked = selectedSet.has(league.id);
 											return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {

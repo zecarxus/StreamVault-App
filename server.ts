@@ -1946,7 +1946,10 @@ export function createApiApp(): express.Express {
     'animation',
   ]);
 
-  const RUST_DEFAULT_COMP_IDS = [7, 11, 17, 25, 35, 572, 104, 113, 649];
+  const RUST_DEFAULT_COMP_IDS = [
+    7, 11, 17, 25, 35, 572, 104, 113, 649,
+    573, 7685, 472, 7016, 6316, 5930, 5096, 595, 102, 389, 623, 6164,
+  ];
   const RUST_DEFAULT_COMP_SET = new Set(RUST_DEFAULT_COMP_IDS.map((id) => String(id)));
   const RUST_STANDINGS_IDS = [
     7, 11, 17, 25, 35, 572, 104, 113, 649,
@@ -2538,10 +2541,14 @@ export function createApiApp(): express.Express {
       });
     }
 
-    // 2. Merge live & upcoming football fixtures from the 365scores feed
-    if (scoresRes.status === 'fulfilled') {
+    // 2. Merge live & upcoming football fixtures from 365scores (allscores + per-league fixtures)
+    const seenGameIds = new Set<string>();
+    const merge365Payload = (
+      rawJson: string,
+      maxUpcomingPerComp?: number,
+    ) => {
       try {
-        const parsed = JSON.parse(scoresRes.value) as {
+        const parsed = JSON.parse(rawJson) as {
           games?: Array<Record<string, any>>;
           competitions?: Array<Record<string, any>>;
         };
@@ -2551,13 +2558,17 @@ export function createApiApp(): express.Express {
             const cid = String(c.id || '');
             if (!cid) continue;
             compMap.set(cid, {
-              name: String(c.name || RUST_LEAGUE_NAMES[cid] || 'Football'),
+              name:
+                cid === '6164'
+                  ? RUST_LEAGUE_NAMES['6164']
+                  : String(c.name || RUST_LEAGUE_NAMES[cid] || 'Football'),
               logo: build365CompetitionLogo(cid, c.imageVersion),
             });
           }
         }
 
         const games = Array.isArray(parsed.games) ? parsed.games : [];
+        const addedPerComp = new Map<string, number>();
         for (const g of games) {
           const gid = String(g.id || '');
           const home = g.homeCompetitor;
@@ -2567,6 +2578,20 @@ export function createApiApp(): express.Express {
           const statusGroup = Number(g.statusGroup);
           const status: 'live' | 'upcoming' | 'finished' =
             statusGroup === 3 ? 'live' : statusGroup === 4 ? 'finished' : 'upcoming';
+          if (status === 'finished' && !featuredIds.has(gid)) continue;
+
+          const compId = String(g.competitionId || '');
+          if (!RUST_ALLOWED_COMP_SET.has(compId)) continue;
+
+          // Skip games already merged from the live allscores / featured feed
+          if (seenGameIds.has(gid)) continue;
+
+          if (maxUpcomingPerComp && status === 'upcoming') {
+            const count = addedPerComp.get(compId) || 0;
+            if (count >= maxUpcomingPerComp) continue;
+            addedPerComp.set(compId, count + 1);
+          }
+
           const statusText = String(
             g.shortStatusText ||
               g.statusText ||
@@ -2577,8 +2602,6 @@ export function createApiApp(): express.Express {
             typeof home.score === 'number' && home.score >= 0 ? home.score : undefined;
           const awayScore =
             typeof away.score === 'number' && away.score >= 0 ? away.score : undefined;
-          const compId = String(g.competitionId || '');
-          if (!RUST_ALLOWED_COMP_SET.has(compId)) continue;
           const compMeta = compMap.get(compId);
           const watchUrl = watchByGameId.get(gid);
 
@@ -2589,6 +2612,8 @@ export function createApiApp(): express.Express {
                   m.isFeatured &&
                   samePairMatches(m.homeTeam, m.awayTeam, String(home.name), String(away.name)),
               );
+
+          seenGameIds.add(gid);
 
           if (existingIdx >= 0) {
             matches[existingIdx] = {
@@ -2618,7 +2643,10 @@ export function createApiApp(): express.Express {
             awayLogo: build365CompetitorLogo(away.id, away.imageVersion),
             homeScore,
             awayScore,
-            competition: compMeta?.name || RUST_LEAGUE_NAMES[compId] || 'Football',
+            competition:
+              compId === '6164'
+                ? RUST_LEAGUE_NAMES['6164']
+                : compMeta?.name || RUST_LEAGUE_NAMES[compId] || 'Football',
             competitionId: compId,
             competitionLogo: compMeta?.logo,
             sport: 'football',
@@ -2631,6 +2659,32 @@ export function createApiApp(): express.Express {
         }
       } catch {
         // Ignore malformed scores payload
+      }
+    };
+
+    if (scoresRes.status === 'fulfilled') {
+      merge365Payload(scoresRes.value);
+    }
+
+    // Fetch per-league upcoming fixtures so toggling any league in Preferences
+    // immediately surfaces its next matches in All Matches (allscores only covers ~2 days).
+    for (let i = 0; i < RUST_ALL_COMP_IDS.length; i += 12) {
+      const chunk = RUST_ALL_COMP_IDS.slice(i, i + 12);
+      const chunkResults = await Promise.allSettled(
+        chunk.map((leagueId) =>
+          fetchPublicWithSafeRedirects(
+            `https://webws.365scores.com/web/games/fixtures/?appTypeId=5&langId=1&competitions=${leagueId}`,
+            {
+              Accept: 'application/json',
+              Referer: `${baseUrl}/`,
+            },
+          ).then((r) => readTextUpTo(r.response, 1024 * 1024)),
+        ),
+      );
+      for (const fRes of chunkResults) {
+        if (fRes.status === 'fulfilled') {
+          merge365Payload(fRes.value, 12);
+        }
       }
     }
 
@@ -2724,7 +2778,7 @@ export function createApiApp(): express.Express {
 
     rustCache = {
       expiresAt: now + RUST_CACHE_TTL_MS,
-      matches: activeMatches.slice(0, 400),
+      matches: activeMatches.slice(0, 600),
       articles,
       standings: standings.slice(0, RUST_STANDINGS_IDS.length),
     };
@@ -2883,7 +2937,7 @@ export function createApiApp(): express.Express {
           category,
           tag: rawTag || undefined,
           items: mappedItems,
-          sportsMatches: filteredMatches.slice(0, 250),
+          sportsMatches: filteredMatches.slice(0, 600),
           sportsArticles: filteredArticles,
           sportsStandings: data.standings,
         });

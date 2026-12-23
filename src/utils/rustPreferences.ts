@@ -28,7 +28,7 @@ export interface RustPreferences {
 }
 
 export const RUST_PRO_LEAGUES: RustLeagueOption[] = [
-  // Major leagues + MLS, Brasileirão, Saudi League (ON by default)
+  // Major & default-ON leagues (21 total)
   { id: '7', name: 'Premier League', shortName: 'Premier League', group: 'major', defaultEnabled: true },
   { id: '11', name: 'LaLiga', shortName: 'LaLiga', group: 'major', defaultEnabled: true },
   { id: '17', name: 'Serie A', shortName: 'Serie A', group: 'major', defaultEnabled: true },
@@ -38,20 +38,20 @@ export const RUST_PRO_LEAGUES: RustLeagueOption[] = [
   { id: '104', name: 'MLS', shortName: 'MLS', group: 'major', defaultEnabled: true },
   { id: '113', name: 'Brasileirão Série A', shortName: 'Brasileirão', group: 'major', defaultEnabled: true },
   { id: '649', name: 'Saudi Pro League', shortName: 'Saudi League', group: 'major', defaultEnabled: true },
+  { id: '573', name: 'UEFA Europa League', shortName: 'Europa League', group: 'major', defaultEnabled: true },
+  { id: '7685', name: 'UEFA Conference League', shortName: 'Conference League', group: 'major', defaultEnabled: true },
+  { id: '472', name: 'UEFA Super Cup', shortName: 'UEFA Super Cup', group: 'major', defaultEnabled: true },
+  { id: '7016', name: 'UEFA Nations League', shortName: 'Nations League', group: 'major', defaultEnabled: true },
+  { id: '6316', name: 'UEFA Euro', shortName: 'Euro', group: 'major', defaultEnabled: true },
+  { id: '5930', name: 'FIFA World Cup', shortName: 'World Cup', group: 'major', defaultEnabled: true },
+  { id: '5096', name: 'FIFA Club World Cup', shortName: 'Club World Cup', group: 'major', defaultEnabled: true },
+  { id: '595', name: 'Copa América', shortName: 'Copa América', group: 'major', defaultEnabled: true },
+  { id: '102', name: 'CONMEBOL Libertadores', shortName: 'Libertadores', group: 'major', defaultEnabled: true },
+  { id: '389', name: 'CONMEBOL Sudamericana', shortName: 'Sudamericana', group: 'major', defaultEnabled: true },
+  { id: '623', name: 'AFC Champions League Elite', shortName: 'AFC Champions', group: 'major', defaultEnabled: true },
+  { id: '6164', name: 'Saudi Super Cup', shortName: 'Saudi Super Cup', group: 'major', defaultEnabled: true },
 
   // More Leagues & Cups (OFF by default)
-  { id: '573', name: 'UEFA Europa League', shortName: 'Europa League', group: 'more', defaultEnabled: false },
-  { id: '7685', name: 'UEFA Conference League', shortName: 'Conference League', group: 'more', defaultEnabled: false },
-  { id: '472', name: 'UEFA Super Cup', shortName: 'UEFA Super Cup', group: 'more', defaultEnabled: false },
-  { id: '7016', name: 'UEFA Nations League', shortName: 'Nations League', group: 'more', defaultEnabled: false },
-  { id: '6316', name: 'UEFA Euro', shortName: 'Euro', group: 'more', defaultEnabled: false },
-  { id: '5930', name: 'FIFA World Cup', shortName: 'World Cup', group: 'more', defaultEnabled: false },
-  { id: '5096', name: 'FIFA Club World Cup', shortName: 'Club World Cup', group: 'more', defaultEnabled: false },
-  { id: '595', name: 'Copa América', shortName: 'Copa América', group: 'more', defaultEnabled: false },
-  { id: '102', name: 'CONMEBOL Libertadores', shortName: 'Libertadores', group: 'more', defaultEnabled: false },
-  { id: '389', name: 'CONMEBOL Sudamericana', shortName: 'Sudamericana', group: 'more', defaultEnabled: false },
-  { id: '623', name: 'AFC Champions League Elite', shortName: 'AFC Champions', group: 'more', defaultEnabled: false },
-  { id: '6164', name: 'Saudi Super Cup', shortName: 'Saudi Super Cup', group: 'more', defaultEnabled: false },
   { id: '6172', name: 'Indian Super League', shortName: 'ISL', group: 'more', defaultEnabled: false },
   { id: '8', name: 'FA Cup', shortName: 'FA Cup', group: 'more', defaultEnabled: false },
   { id: '9', name: 'EFL Cup', shortName: 'EFL Cup', group: 'more', defaultEnabled: false },
@@ -70,6 +70,7 @@ export const RUST_PRO_LEAGUES: RustLeagueOption[] = [
 ];
 
 export const ALL_RUST_LEAGUE_IDS = RUST_PRO_LEAGUES.map((l) => l.id);
+const ALL_RUST_LEAGUE_ID_SET = new Set(ALL_RUST_LEAGUE_IDS);
 export const DEFAULT_RUST_LEAGUE_IDS = RUST_PRO_LEAGUES.filter((l) => l.defaultEnabled).map(
   (l) => l.id,
 );
@@ -92,7 +93,7 @@ export const RUST_TIMEZONE_OPTIONS: Array<{ value: string; label: string }> = [
 ];
 
 export const RUST_PREFS_STORAGE_KEY = 'streamvault_rust_prefs_v1';
-const RUST_LEAGUES_MIGRATION_KEY = 'streamvault_rust_leagues_v2';
+const RUST_LEAGUES_MIGRATION_KEY = 'streamvault_rust_leagues_v3';
 
 export const DEFAULT_RUST_PREFERENCES: RustPreferences = {
   timeFormat: 'auto',
@@ -110,14 +111,16 @@ export function loadRustPreferences(): RustPreferences {
       return DEFAULT_RUST_PREFERENCES;
     }
     const parsed = JSON.parse(raw) as Partial<RustPreferences>;
-    const validIds = new Set(ALL_RUST_LEAGUE_IDS);
     let selectedLeagueIds = Array.isArray(parsed.selectedLeagueIds)
-      ? parsed.selectedLeagueIds.filter((id): id is string => typeof id === 'string' && validIds.has(id))
-      : DEFAULT_RUST_LEAGUE_IDS;
+      ? parsed.selectedLeagueIds
+          .map((id) => (typeof id === 'string' || typeof id === 'number' ? String(id).trim() : ''))
+          .filter((id) => id && ALL_RUST_LEAGUE_ID_SET.has(id))
+      : [...DEFAULT_RUST_LEAGUE_IDS];
 
     let migrated = false;
     if (!window.localStorage.getItem(RUST_LEAGUES_MIGRATION_KEY)) {
-      selectedLeagueIds = [...DEFAULT_RUST_LEAGUE_IDS];
+      const merged = new Set([...selectedLeagueIds, ...DEFAULT_RUST_LEAGUE_IDS]);
+      selectedLeagueIds = ALL_RUST_LEAGUE_IDS.filter((lid) => merged.has(lid));
       migrated = true;
       window.localStorage.setItem(RUST_LEAGUES_MIGRATION_KEY, '1');
     }
@@ -291,8 +294,9 @@ function competitionNameMatchesSelected(rawName: string, selectedIds: Set<string
 
 export function matchBelongsToLeagueIds(match: SportsMatchItem, selectedIds: Set<string>): boolean {
   if (selectedIds.size === 0) return false;
-  if (match.competitionId) {
-    return selectedIds.has(match.competitionId);
+  const compId = match.competitionId != null ? String(match.competitionId).trim() : '';
+  if (compId && ALL_RUST_LEAGUE_ID_SET.has(compId)) {
+    return selectedIds.has(compId);
   }
   return competitionNameMatchesSelected(match.competition, selectedIds);
 }
@@ -302,8 +306,8 @@ export function leagueMatchesSelectedIds(
   selectedIds: Set<string>,
 ): boolean {
   if (selectedIds.size === 0) return false;
-  const id = String(league.id || '');
-  if (id && ALL_RUST_LEAGUE_IDS.includes(id)) {
+  const id = league.id != null ? String(league.id).trim() : '';
+  if (id && ALL_RUST_LEAGUE_ID_SET.has(id)) {
     return selectedIds.has(id);
   }
   return competitionNameMatchesSelected(league.name, selectedIds);
