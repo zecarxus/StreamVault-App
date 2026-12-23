@@ -1140,8 +1140,10 @@ export function VideoTheater({
       <div
         ref={stageRef}
         onClick={handleStageSurfaceClick}
-        onMouseMove={() => {
-          if (isStageFullscreen) revealFullscreenControls();
+        onPointerMove={(e) => {
+          if (isStageFullscreen && e.pointerType === 'mouse') {
+            revealFullscreenControls();
+          }
         }}
         className={
           isStageFullscreen
@@ -1225,8 +1227,6 @@ export function VideoTheater({
         {isStageFullscreen && (
           <>
             <div
-              onClick={(e) => e.stopPropagation()}
-              onPointerDown={() => revealFullscreenControls()}
               className={`absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent pt-[max(0.75rem,env(safe-area-inset-top))] pb-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] transition-opacity duration-200 ${
                 controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
               }`}
@@ -1236,7 +1236,10 @@ export function VideoTheater({
               </span>
               <button
                 type="button"
-                onClick={handleFullscreen}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleFullscreen();
+                }}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/25 bg-black/60 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:border-[var(--sv-accent)]"
               >
                 <Minimize className="h-3.5 w-3.5" />

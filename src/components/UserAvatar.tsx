@@ -59,7 +59,7 @@ export function UserAvatar({ src, name, size = 'md', className = '' }: UserAvata
           alt={`${name} profile picture`}
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="h-full w-full object-cover"
+          className="block h-full w-full object-cover"
         />
       ) : (
         <span>{getInitials(name)}</span>
@@ -160,7 +160,7 @@ export function AvatarUploader({
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={busy}
-          className="group relative rounded-full focus-visible:outline-2 focus-visible:outline-[var(--sv-accent)]"
+          className="group relative inline-flex shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[var(--sv-accent)]"
           title="Upload custom profile picture"
         >
           <UserAvatar src={currentAvatar} name={displayName} size={compact ? 'md' : 'lg'} />
@@ -207,7 +207,7 @@ export function AvatarUploader({
               disabled={busy}
               onClick={() => void saveAvatarValue(preset.url)}
               title={`Use ${preset.label} avatar`}
-              className={`overflow-hidden rounded-full border p-0.5 transition ${
+              className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border p-0.5 transition ${
                 active
                   ? 'border-[var(--sv-accent)] ring-1 ring-[var(--sv-accent)]'
                   : 'border-[var(--sv-border)] opacity-80 hover:opacity-100'
@@ -216,7 +216,7 @@ export function AvatarUploader({
               <img
                 src={preset.url}
                 alt={preset.label}
-                className="h-7 w-7 rounded-full object-cover"
+                className="block h-7 w-7 rounded-full object-cover"
               />
             </button>
           );

@@ -16,8 +16,32 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    def signingStoreFile = project.findProperty('SIGNING_STORE_FILE') ?: System.getenv('SIGNING_STORE_FILE')
+    def signingStorePassword = project.findProperty('SIGNING_STORE_PASSWORD') ?: System.getenv('SIGNING_STORE_PASSWORD')
+    def signingKeyAlias = project.findProperty('SIGNING_KEY_ALIAS') ?: System.getenv('SIGNING_KEY_ALIAS')
+    def signingKeyPassword = project.findProperty('SIGNING_KEY_PASSWORD') ?: System.getenv('SIGNING_KEY_PASSWORD')
+    def hasPersistentSigning = signingStoreFile && signingStorePassword && signingKeyAlias && signingKeyPassword && file(signingStoreFile).exists()
+
+    signingConfigs {
+        if (hasPersistentSigning) {
+            persistentDebug {
+                storeFile file(signingStoreFile)
+                storePassword signingStorePassword.toString()
+                keyAlias signingKeyAlias.toString()
+                keyPassword signingKeyPassword.toString()
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (hasPersistentSigning) {
+                signingConfig signingConfigs.persistentDebug
+            }
+        }
         release {
+            if (hasPersistentSigning) {
+                signingConfig signingConfigs.persistentDebug
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

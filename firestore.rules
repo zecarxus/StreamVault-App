@@ -210,6 +210,50 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidUserSportsPrefs(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'favoriteTeams',
+          'favoriteLeagues',
+          'favoritePlayers',
+          'timeFormat',
+          'timezone',
+          'cardDensity',
+          'kickoffReminder',
+          'selectedLeagueIds',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'favoriteTeams',
+          'favoriteLeagues',
+          'favoritePlayers',
+          'timeFormat',
+          'timezone',
+          'cardDensity',
+          'kickoffReminder',
+          'selectedLeagueIds',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.favoriteTeams is list
+        && data.favoriteTeams.size() <= 30
+        && data.favoriteLeagues is list
+        && data.favoriteLeagues.size() <= 36
+        && data.favoritePlayers is list
+        && data.favoritePlayers.size() <= 30
+        && data.timeFormat in ['auto', '12h', '24h']
+        && data.timezone is string
+        && data.timezone.size() >= 1
+        && data.timezone.size() <= 64
+        && data.cardDensity in ['comfortable', 'compact']
+        && data.kickoffReminder in ['off', '0', '15', '30', '45']
+        && data.selectedLeagueIds is list
+        && data.selectedLeagueIds.size() <= 50
+        && data.updatedAt is timestamp;
+    }
+
     match /usernames/{username} {
       allow get: if isSignedIn() && isValidUsername(username);
       allow list: if false;
@@ -328,6 +372,36 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'siteName', 'source', 'pageUrl', 'posterUrl', 'watchedAt'])
           && isWatchSharingEnabled(userId);
         allow delete: if isSignedIn() && isValidId(userId) && isValidId(itemId) && request.auth.uid == userId;
+      }
+
+      match /sportsPrefs/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && docId == 'default' && request.auth.uid == userId;
+        allow list: if false;
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && docId == 'default'
+          && request.auth.uid == userId
+          && isValidUserSportsPrefs(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(userId)
+          && docId == 'default'
+          && request.auth.uid == userId
+          && isValidUserSportsPrefs(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'favoriteTeams',
+            'favoriteLeagues',
+            'favoritePlayers',
+            'timeFormat',
+            'timezone',
+            'cardDensity',
+            'kickoffReminder',
+            'selectedLeagueIds',
+            'updatedAt'
+          ]);
+        allow delete: if isSignedIn() && isValidId(userId) && docId == 'default' && request.auth.uid == userId;
       }
     }
 

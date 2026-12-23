@@ -138,6 +138,35 @@
         "usedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["code", "createdBy", "createdAt", "used"]
+    },
+    "UserSportsPrefs": {
+      "title": "UserSportsPrefs",
+      "description": "Cloud-synced favorite clubs, leagues, players, and sports display preferences for seamless updates and cross-device sync.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "favoriteTeams": { "type": "array", "maxItems": 30 },
+        "favoriteLeagues": { "type": "array", "maxItems": 36 },
+        "favoritePlayers": { "type": "array", "maxItems": 30 },
+        "timeFormat": { "type": "string", "enum": ["auto", "12h", "24h"] },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "cardDensity": { "type": "string", "enum": ["comfortable", "compact"] },
+        "kickoffReminder": { "type": "string", "enum": ["off", "0", "15", "30", "45"] },
+        "selectedLeagueIds": { "type": "array", "maxItems": 50 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "favoriteTeams",
+        "favoriteLeagues",
+        "favoritePlayers",
+        "timeFormat",
+        "timezone",
+        "cardDensity",
+        "kickoffReminder",
+        "selectedLeagueIds",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -156,6 +185,10 @@
     "/users/{userId}/sharedWatches/{itemId}": {
       "schema": { "$ref": "#/entities/SharedWatchItem" },
       "description": "Movies watched by the user visible only to accepted friends when sharing is enabled."
+    },
+    "/users/{userId}/sportsPrefs/{docId}": {
+      "schema": { "$ref": "#/entities/UserSportsPrefs" },
+      "description": "Owner-only cloud backup of favorite teams, leagues, players, and sports preferences (docId='default')."
     },
     "/friendships/{friendshipId}": {
       "schema": { "$ref": "#/entities/Friendship" },

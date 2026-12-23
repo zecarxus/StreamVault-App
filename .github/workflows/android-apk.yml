@@ -114,8 +114,32 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Prepare persistent signing keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n' | base64 -d > android/app/streamvault-signing.jks
+            echo "has_signing=true" >> "$GITHUB_OUTPUT"
+            echo "Persistent signing keystore loaded (in-place updates enabled)."
+          else
+            echo "has_signing=false" >> "$GITHUB_OUTPUT"
+            echo "No persistent keystore secrets configured; using default debug keystore."
+          fi
+
       - name: Build debug APK
         working-directory: android
+        env:
+          SIGNING_STORE_FILE: ${{ steps.signing.outputs.has_signing == 'true' && 'streamvault-signing.jks' || '' }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
@@ -130,6 +154,11 @@ jobs:
             echo "Gradle wrapper missing or incomplete; using setup-gradle binary."
             gradle "${GRADLE_ARGS[@]}"
           fi
+
+      - name: Clean up temporary signing keystore
+        if: always()
+        shell: bash
+        run: rm -f android/app/streamvault-signing.jks
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

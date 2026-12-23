@@ -90,6 +90,8 @@ import {
   type AppSettings,
 } from './utils/themes';
 import {
+  ALL_RUST_LEAGUE_IDS,
+  DEFAULT_RUST_PREFERENCES,
   doesFavoriteTeamMatch,
   loadRustPreferences,
   saveRustPreferences,
@@ -197,6 +199,113 @@ function saveFavoritePlayers(players: FavoritePlayer[]): void {
   } catch {
     // Ignore quota errors
   }
+}
+
+const VALID_RUST_LEAGUE_ID_SET = new Set(ALL_RUST_LEAGUE_IDS);
+
+function sanitizeFavoriteTeams(raw: unknown): FavoriteTeam[] {
+  if (!Array.isArray(raw)) return [];
+  const out: FavoriteTeam[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const name = typeof rec.name === 'string' ? rec.name.trim().slice(0, 80) : '';
+    if (!name) continue;
+    const entry: FavoriteTeam = { name };
+    if (typeof rec.logo === 'string' && rec.logo.trim()) {
+      entry.logo = rec.logo.trim().slice(0, 500);
+    }
+    if (typeof rec.league === 'string' && rec.league.trim()) {
+      entry.league = rec.league.trim().slice(0, 80);
+    }
+    out.push(entry);
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
+function sanitizeFavoriteLeagues(raw: unknown): FavoriteLeague[] {
+  if (!Array.isArray(raw)) return [];
+  const out: FavoriteLeague[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const id =
+      typeof rec.id === 'string' || typeof rec.id === 'number'
+        ? String(rec.id).trim().slice(0, 32)
+        : '';
+    const name = typeof rec.name === 'string' ? rec.name.trim().slice(0, 80) : '';
+    if (!id || !name) continue;
+    out.push({ id, name });
+    if (out.length >= 36) break;
+  }
+  return out;
+}
+
+function sanitizeFavoritePlayers(raw: unknown): FavoritePlayer[] {
+  if (!Array.isArray(raw)) return [];
+  const out: FavoritePlayer[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const name = typeof rec.name === 'string' ? rec.name.trim().slice(0, 80) : '';
+    if (!name) continue;
+    const entry: FavoritePlayer = { name };
+    if (typeof rec.id === 'string' && rec.id.trim()) entry.id = rec.id.trim().slice(0, 48);
+    if (typeof rec.clubName === 'string' && rec.clubName.trim()) {
+      entry.clubName = rec.clubName.trim().slice(0, 80);
+    }
+    if (typeof rec.clubId === 'string' && rec.clubId.trim()) {
+      entry.clubId = rec.clubId.trim().slice(0, 32);
+    }
+    if (typeof rec.photo === 'string' && rec.photo.trim()) {
+      entry.photo = rec.photo.trim().slice(0, 500);
+    }
+    out.push(entry);
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
+function sanitizeRustPrefsFromCloud(raw: Record<string, unknown>): RustPreferences {
+  const timeFormat =
+    raw.timeFormat === 'auto' || raw.timeFormat === '12h' || raw.timeFormat === '24h'
+      ? raw.timeFormat
+      : DEFAULT_RUST_PREFERENCES.timeFormat;
+  const timezone =
+    typeof raw.timezone === 'string' && raw.timezone.trim() && raw.timezone.trim().length <= 64
+      ? raw.timezone.trim()
+      : DEFAULT_RUST_PREFERENCES.timezone;
+  const cardDensity =
+    raw.cardDensity === 'comfortable' || raw.cardDensity === 'compact'
+      ? raw.cardDensity
+      : DEFAULT_RUST_PREFERENCES.cardDensity;
+  const kickoffReminder =
+    raw.kickoffReminder === 'off' ||
+    raw.kickoffReminder === '0' ||
+    raw.kickoffReminder === '15' ||
+    raw.kickoffReminder === '30' ||
+    raw.kickoffReminder === '45'
+      ? raw.kickoffReminder
+      : DEFAULT_RUST_PREFERENCES.kickoffReminder;
+  const selectedLeagueIds = Array.isArray(raw.selectedLeagueIds)
+    ? Array.from(
+        new Set(
+          raw.selectedLeagueIds
+            .map((id) =>
+              typeof id === 'string' || typeof id === 'number' ? String(id).trim() : '',
+            )
+            .filter((id) => id && VALID_RUST_LEAGUE_ID_SET.has(id)),
+        ),
+      ).slice(0, 50)
+    : [...DEFAULT_RUST_PREFERENCES.selectedLeagueIds];
+  return {
+    timeFormat,
+    timezone,
+    cardDensity,
+    kickoffReminder,
+    selectedLeagueIds,
+  };
 }
 
 function loadNotifiedMatchKeys(): Set<string> {
@@ -403,6 +512,9 @@ export function App() {
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
   const initializedChatIdsRef = useRef<Set<string>>(new Set());
   const notifiedMatchKeysRef = useRef<Set<string>>(loadNotifiedMatchKeys());
+  const sportsPrefsHydratedUidRef = useRef<string | null>(null);
+  const sportsPrefsSaveTimerRef = useRef<number | null>(null);
+  const suppressNextSportsPrefsSyncRef = useRef(false);
 
   useEffect(() => {
     saveNotifications(notifications);
@@ -613,6 +725,11 @@ export function App() {
         setProfile(null);
         setNeedsUsernameSetup(false);
         setHistory(loadHistory());
+        sportsPrefsHydratedUidRef.current = null;
+        if (sportsPrefsSaveTimerRef.current !== null) {
+          window.clearTimeout(sportsPrefsSaveTimerRef.current);
+          sportsPrefsSaveTimerRef.current = null;
+        }
         setAuthReady(true);
         return;
       }
@@ -670,6 +787,63 @@ export function App() {
         } catch {
           // Keep local history fallback if cloud history query fails transiently
         }
+
+        // Hydrate favorite clubs, leagues, players & sports preferences from Firestore (survives reinstalls & syncs across devices)
+        try {
+          const prefsRef = doc(db, 'users', user.uid, 'sportsPrefs', 'default');
+          const prefsSnap = await getDoc(prefsRef);
+          if (prefsSnap.exists()) {
+            const data = prefsSnap.data() as Record<string, unknown>;
+            const cloudTeams = sanitizeFavoriteTeams(data.favoriteTeams);
+            const cloudLeagues = sanitizeFavoriteLeagues(data.favoriteLeagues);
+            const cloudPlayers = sanitizeFavoritePlayers(data.favoritePlayers);
+            const cloudRustPrefs = sanitizeRustPrefsFromCloud(data);
+            suppressNextSportsPrefsSyncRef.current = true;
+            setFavoriteTeams(cloudTeams);
+            saveFavoriteTeams(cloudTeams);
+            setFavoriteLeagues(cloudLeagues);
+            saveFavoriteLeagues(cloudLeagues);
+            setFavoritePlayers(cloudPlayers);
+            saveFavoritePlayers(cloudPlayers);
+            setRustPreferences(cloudRustPrefs);
+            saveRustPreferences(cloudRustPrefs);
+          } else {
+            const localTeams = sanitizeFavoriteTeams(loadFavoriteTeams());
+            const localLeagues = sanitizeFavoriteLeagues(loadFavoriteLeagues());
+            const localPlayers = sanitizeFavoritePlayers(loadFavoritePlayers());
+            const localPrefs = sanitizeRustPrefsFromCloud(
+              loadRustPreferences() as unknown as Record<string, unknown>,
+            );
+            const hasLocalData =
+              localTeams.length > 0 ||
+              localLeagues.length > 0 ||
+              localPlayers.length > 0 ||
+              localPrefs.timeFormat !== DEFAULT_RUST_PREFERENCES.timeFormat ||
+              localPrefs.timezone !== DEFAULT_RUST_PREFERENCES.timezone ||
+              localPrefs.cardDensity !== DEFAULT_RUST_PREFERENCES.cardDensity ||
+              localPrefs.kickoffReminder !== DEFAULT_RUST_PREFERENCES.kickoffReminder ||
+              localPrefs.selectedLeagueIds.join(',') !==
+                DEFAULT_RUST_PREFERENCES.selectedLeagueIds.join(',');
+            if (hasLocalData) {
+              await setDoc(prefsRef, {
+                ownerId: user.uid,
+                favoriteTeams: localTeams,
+                favoriteLeagues: localLeagues,
+                favoritePlayers: localPlayers,
+                timeFormat: localPrefs.timeFormat,
+                timezone: localPrefs.timezone,
+                cardDensity: localPrefs.cardDensity,
+                kickoffReminder: localPrefs.kickoffReminder,
+                selectedLeagueIds: localPrefs.selectedLeagueIds,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
+          sportsPrefsHydratedUidRef.current = user.uid;
+        } catch {
+          // Keep localStorage favorites working if offline or rules not yet updated
+          sportsPrefsHydratedUidRef.current = user.uid;
+        }
       } catch (err) {
         try {
           handleFirestoreError(err, OperationType.GET, `users/${user.uid}`);
@@ -685,6 +859,57 @@ export function App() {
 
     return unsub;
   }, []);
+
+  // Debounced cloud sync whenever favorites or sports preferences change while signed in
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid || sportsPrefsHydratedUidRef.current !== uid) return;
+    if (suppressNextSportsPrefsSyncRef.current) {
+      suppressNextSportsPrefsSyncRef.current = false;
+      return;
+    }
+
+    if (sportsPrefsSaveTimerRef.current !== null) {
+      window.clearTimeout(sportsPrefsSaveTimerRef.current);
+    }
+
+    sportsPrefsSaveTimerRef.current = window.setTimeout(() => {
+      sportsPrefsSaveTimerRef.current = null;
+      const prefsPath = `users/${uid}/sportsPrefs/default`;
+      const cleanTeams = sanitizeFavoriteTeams(favoriteTeams);
+      const cleanLeagues = sanitizeFavoriteLeagues(favoriteLeagues);
+      const cleanPlayers = sanitizeFavoritePlayers(favoritePlayers);
+      const cleanPrefs = sanitizeRustPrefsFromCloud(
+        rustPreferences as unknown as Record<string, unknown>,
+      );
+
+      void setDoc(doc(db, 'users', uid, 'sportsPrefs', 'default'), {
+        ownerId: uid,
+        favoriteTeams: cleanTeams,
+        favoriteLeagues: cleanLeagues,
+        favoritePlayers: cleanPlayers,
+        timeFormat: cleanPrefs.timeFormat,
+        timezone: cleanPrefs.timezone,
+        cardDensity: cleanPrefs.cardDensity,
+        kickoffReminder: cleanPrefs.kickoffReminder,
+        selectedLeagueIds: cleanPrefs.selectedLeagueIds,
+        updatedAt: serverTimestamp(),
+      }).catch((err) => {
+        try {
+          handleFirestoreError(err, OperationType.WRITE, prefsPath);
+        } catch {
+          // Keep localStorage copy safe if offline
+        }
+      });
+    }, 1200);
+
+    return () => {
+      if (sportsPrefsSaveTimerRef.current !== null) {
+        window.clearTimeout(sportsPrefsSaveTimerRef.current);
+        sportsPrefsSaveTimerRef.current = null;
+      }
+    };
+  }, [firebaseUser?.uid, favoriteTeams, favoriteLeagues, favoritePlayers, rustPreferences]);
 
   // Watch accepted friendships (bounded) to power real-time chat message notifications
   useEffect(() => {

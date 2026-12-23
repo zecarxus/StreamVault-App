@@ -254,10 +254,15 @@ export function RustEmbedPlayer({
         </button>
       ) : (
         <>
-          {/* Translucent top overlay bar — one tap on the handle hides/shows it */}
+          {/* Translucent top overlay bar — one tap anywhere on the bar hides/shows it */}
           <div
-            className={`pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 bg-gradient-to-b from-black/85 via-black/45 to-transparent pt-[max(0.65rem,env(safe-area-inset-top))] pb-4 pr-[max(0.85rem,env(safe-area-inset-right))] pl-[max(0.85rem,env(safe-area-inset-left))] transition-opacity duration-200 ${
-              barVisible ? 'opacity-100' : 'opacity-0'
+            onClick={() => {
+              if (barVisible) toggleBar();
+            }}
+            className={`absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 bg-gradient-to-b from-black/85 via-black/45 to-transparent pt-[max(0.65rem,env(safe-area-inset-top))] pb-4 pr-[max(0.85rem,env(safe-area-inset-right))] pl-[max(0.85rem,env(safe-area-inset-left))] transition-opacity duration-200 ${
+              barVisible
+                ? 'pointer-events-auto cursor-pointer opacity-100'
+                : 'pointer-events-none opacity-0'
             }`}
           >
             <div className="flex min-w-0 items-center gap-2">
@@ -277,14 +282,13 @@ export function RustEmbedPlayer({
               )}
             </div>
 
-            <div
-              className={`flex shrink-0 items-center gap-1.5 ${
-                barVisible ? 'pointer-events-auto' : 'pointer-events-none'
-              }`}
-            >
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
-                onClick={toggleBar}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleBar();
+                }}
                 aria-label="Hide bar"
                 className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-black/55 text-white backdrop-blur-sm transition hover:border-white/40 hover:bg-black/80"
               >
@@ -292,7 +296,10 @@ export function RustEmbedPlayer({
               </button>
               <button
                 type="button"
-                onClick={() => void exitFullscreen()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void exitFullscreen();
+                }}
                 aria-label="Exit fullscreen"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-black/65 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition hover:border-[#A855F7] hover:bg-black/90"
               >
